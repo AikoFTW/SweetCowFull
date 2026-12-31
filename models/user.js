@@ -60,6 +60,8 @@ const userSchema = new mongoose.Schema({
         type: Boolean, 
         default: true 
     },
+    // New sign-ups wait here until a SuperAdmin approves them. Missing = approved (all older accounts).
+    pendingApproval: Boolean,
     lastLogin: { 
         type: Date, 
         default: null 
@@ -75,22 +77,15 @@ const userSchema = new mongoose.Schema({
 });
 
 // Hash password before saving
-userSchema.pre('save', async function(next) {
-    if (!this.isModified('password')) return next();
-    
-    try {
-        const salt = await bcrypt.genSalt(12);
-        this.password = await bcrypt.hash(this.password, salt);
-        next();
-    } catch (error) {
-        next(error);
-    }
+userSchema.pre('save', async function() {
+    if (!this.isModified('password')) return;
+    const salt = await bcrypt.genSalt(12);
+    this.password = await bcrypt.hash(this.password, salt);
 });
 
 // Update timestamp on save
-userSchema.pre('save', function(next) {
+userSchema.pre('save', function() {
     this.updatedAt = new Date();
-    next();
 });
 
 // Compare password method

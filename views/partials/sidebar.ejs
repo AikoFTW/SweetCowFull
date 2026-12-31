@@ -35,7 +35,7 @@
     <% } %>
     <% if (sbUser && sbUser.role === 'SuperAdmin') { %>
     <li class="nav-group <%= sbAdminOpen ? 'open' : '' %>">
-      <button type="button" class="nav-toggle" aria-expanded="<%= sbAdminOpen %>">Super Admin<span class="chev" aria-hidden="true"></span></button>
+      <button type="button" class="nav-toggle" aria-expanded="<%= sbAdminOpen %>">Super Admin<% if (locals.pendingCount) { %><span class="nav-badge" title="Sign-ups waiting for approval"><%= pendingCount %></span><% } %><span class="chev" aria-hidden="true"></span></button>
       <div class="nav-sub"><ul>
         <li><a href="/admin" class="<%= sbIs('/admin') ? 'active' : '' %>">Overview</a></li>
         <li><a href="/admin/communities" class="<%= sbIn('/admin/communities') ? 'active' : '' %>">Communities</a></li>

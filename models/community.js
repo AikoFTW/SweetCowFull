@@ -101,7 +101,7 @@ const communitySchema = new mongoose.Schema({
 });
 
 // Generate slug from name before saving
-communitySchema.pre('save', function(next) {
+communitySchema.pre('save', function() {
     if (this.isModified('name') && !this.slug) {
         this.slug = this.name
             .toLowerCase()
@@ -109,7 +109,6 @@ communitySchema.pre('save', function(next) {
             .replace(/(^-|-$)/g, '');
     }
     this.updatedAt = new Date();
-    next();
 });
 
 // Static method to generate unique slug

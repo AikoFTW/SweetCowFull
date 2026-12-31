@@ -77,6 +77,16 @@ router.post('/login', isNotAuthenticated, async (req, res) => {
             });
         }
         
+        // New farms wait for approval (only said after the right password)
+        if (user.pendingApproval) {
+            limit.clear(key);
+            return res.render('auth/login', {
+                title: 'Login',
+                error: 'Your account is waiting for approval. Please try again later.',
+                email
+            });
+        }
+        
         // Update last login
         user.lastLogin = new Date();
         await user.save();
@@ -127,8 +137,18 @@ router.post('/register', isNotAuthenticated, async (req, res) => {
     try {
         const { email, password, confirmPassword, firstName, lastName, farmName } = req.body;
         
+        // At most 10 sign-ups from one place in 15 minutes
+        const key = `register:${req.ip}`;
+        if (limit.blocked(key)) {
+            return res.status(429).render('auth/register', {
+                title: 'Register',
+                error: 'Too many sign-ups from here. Please try again in 15 minutes.'
+            });
+        }
+        limit.fail(key);
+        
         // Validation
-        if (!email || !password || !confirmPassword || !firstName || !lastName || !farmName) {
+        if ([email, password, confirmPassword, firstName, lastName, farmName].some(v => v && typeof v !== 'string') || !email || !password || !confirmPassword || !firstName || !lastName || !farmName) {
             return res.render('auth/register', {
                 title: 'Register',
                 error: 'All fields are required.',
@@ -172,7 +192,8 @@ router.post('/register', isNotAuthenticated, async (req, res) => {
             password,
             firstName,
             lastName,
-            role: 'User'
+            role: 'User',
+            pendingApproval: true
         });
         
         await user.save();
@@ -195,7 +216,7 @@ router.post('/register', isNotAuthenticated, async (req, res) => {
         await user.save();
         
         // Redirect to login with success message
-        res.redirect('/auth/login?success=Registration successful! Please log in.');
+        res.redirect('/auth/login?success=' + encodeURIComponent('Thank you! Your farm was registered and is waiting for approval. You can log in once it is approved.'));
         
     } catch (error) {
         console.error('Registration error:', error);

@@ -18,6 +18,7 @@ const cattleSettings = require('./lib/settings');
 const { track } = require('./lib/history');
 const limit = require('./lib/limit');
 const { buildPregnancyInfo } = require('./lib/repro');
+const { buildFamily } = require('./lib/family');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const communityRoutes = require('./routes/community');
@@ -26,10 +27,7 @@ const app = express();
 const PORT = 3000;
 
 // Connect to MongoDB
-mongoose.connect(process.env.mongoURI || `mongodb://localhost:27017/`, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-});
+mongoose.connect(process.env.mongoURI || `mongodb://localhost:27017/`);
 
 const db = mongoose.connection;
 db.on('error', console.error.bind(console, 'connection error:'));
@@ -256,12 +254,24 @@ app.use(express.urlencoded({ extended: true, limit: '50mb' })); // For parsing a
 app.use(express.json({ limit: '50mb' })); // Middleware to parse JSON data with increased limit for imports
 
 // Session for override access (simple password gate)
-// Without a secret in .env a random one is made at start-up (never a published default).
 const crypto = require('crypto');
-if (!process.env.OVERRIDE_SESSION_SECRET) console.warn('[security] OVERRIDE_SESSION_SECRET is not set in .env; using a random one until restart.');
+const { MongoStore } = require('connect-mongo');
+// The secret comes from .env. Without one, a random secret is made once and kept in a private file (not in git),
+// so people stay logged in when the app restarts.
+function sessionSecret() {
+    if (process.env.OVERRIDE_SESSION_SECRET) return process.env.OVERRIDE_SESSION_SECRET;
+    const file = path.join(__dirname, '.session-secret');
+    try { const saved = fs.readFileSync(file, 'utf8').trim(); if (saved.length >= 32) return saved; } catch (_) { /* first start */ }
+    const made = crypto.randomBytes(32).toString('hex');
+    try { fs.writeFileSync(file, made, { mode: 0o600 }); }
+    catch (e) { console.warn('[security] Set OVERRIDE_SESSION_SECRET in .env; without it people are logged out at every restart.'); }
+    return made;
+}
 app.set('trust proxy', 1); // the site runs behind the web server's proxy
 app.use(session({
-    secret: process.env.OVERRIDE_SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+    secret: sessionSecret(),
+    // Logins are kept in the database (collection "sessions")
+    store: MongoStore.create({ clientPromise: mongoose.connection.asPromise().then(c => c.getClient()), touchAfter: 24 * 3600, autoRemove: 'interval', autoRemoveInterval: 60 }),
     resave: false,
     saveUninitialized: false,
     cookie: { maxAge: 1000 * 60 * 60 * 24 * 7, httpOnly: true, sameSite: 'lax', secure: 'auto' } // 7 days for auth sessions
@@ -481,7 +491,7 @@ app.post('/confirmation/:id/undo', async (req,res)=>{
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const t = await track(req, [[Confirmation, { _id: id, ...communityFilter }]]);
-        const doc = await Confirmation.findOneAndUpdate({ _id: id, ...communityFilter }, { undone: true }, { new:true }); 
+        const doc = await Confirmation.findOneAndUpdate({ _id: id, ...communityFilter }, { undone: true }, { returnDocument: 'after' }); 
         if(!doc) return res.status(404).json({ error:'Not found' }); 
         await t.save('task.unconfirm', `Reopened a ${doc.type.replace(/([A-Z])/g,' $1').toLowerCase()} task`, { link:`/profile/${doc.entityType}/${doc.entityId}` });
         res.json(doc); 
@@ -886,7 +896,7 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                 
                 if (existing) {
                     if (decision === 'replace') {
-                        const updated = await Cow.findByIdAndUpdate(existing._id, cowFields, { new: true });
+                        const updated = await Cow.findByIdAndUpdate(existing._id, cowFields, { returnDocument: 'after' });
                         // Import related history for this cow
                         if (_inseminations && _inseminations.length > 0) {
                             await Insemination.deleteMany({ cowId: updated._id });
@@ -1092,7 +1102,7 @@ app.post('/profile/:type/:id/upload-image', upload.single('image'), async (req, 
 
         const urlPath = `/uploads/profiles/${req.file.filename}`;
         const t = await track(req, [[Model, { _id: id, ...communityFilter }]]);
-        const updated = await Model.findOneAndUpdate({ _id: id, ...communityFilter }, { profileImageUrl: urlPath }, { new: true }).lean();
+        const updated = await Model.findOneAndUpdate({ _id: id, ...communityFilter }, { profileImageUrl: urlPath }, { returnDocument: 'after' }).lean();
         if (!updated) return res.status(404).json({ error: `${type} not found` });
         await t.save('photo', `Changed the photo of ${nameOf(type, updated)}`, { link:`/profile/${type}/${id}` });
         return res.json({ url: urlPath, item: updated });
@@ -1395,52 +1405,6 @@ app.get('/profile/nav/:type/:id', async (req,res)=>{
     }
 });
 
-// Lineage endpoints: provide minimal graph of nodes and edges
-// Format: { nodes: [ { _id, type, label, number, race, dob, isInsemination? } ], edges: [ { from, to, relation } ] }
-app.get('/lineage/calf/:id', async (req,res)=>{
-    try{
-        const { id } = req.params; if(!mongoose.isValidObjectId(id)) return res.status(400).json({ error:'Invalid calf id' });
-        // Apply community filter for data isolation
-        const communityFilter = getCommunityFilter(req);
-        const calf = await Calf.findOne({ _id: id, ...communityFilter }).lean(); if(!calf) return res.status(404).json({ error:'Calf not found' });
-        const nodes=[]; const edges=[]; const byKey=new Map();
-        function addNode(doc, type){ if(!doc) return null; const key=String(doc._id); if(byKey.has(key)) return byKey.get(key); const node={ _id:key, type, label: (type==='cow'? (doc.cowName||doc.cowNumber||'Cow') : type==='bull'? (doc.bullName||doc.bullNumber||'Bull') : (doc.calfName||'Calf')), number: (type==='cow'? doc.cowNumber : type==='bull'? doc.bullNumber : ''), race: (type==='cow'? doc.race : type==='bull'? doc.race : doc.calfBreed), dob: (type==='cow'? doc.dob : type==='bull'? doc.dob : doc.birthDate) };
-            if(type==='bull' && doc.isInsemination) node.isInsemination=true; nodes.push(node); byKey.set(key,node); return node; }
-        function addEdge(fromId,toId,relation){ edges.push({ from:String(fromId), to:String(toId), relation }); }
-        const self = addNode(calf,'calf');
-        let mother=null, sire=null;
-        if(calf.motherCowNumber){ mother = await Cow.findOne({ cowNumber: calf.motherCowNumber, ...communityFilter }).lean(); }
-        if(calf.sireBullNumber){ sire = await Bull.findOne({ bullNumber: calf.sireBullNumber, ...communityFilter }).lean(); }
-        if(mother){ addNode(mother,'cow'); addEdge(mother._id, self._id, 'mother'); }
-        if(sire){ addNode(sire,'bull'); addEdge(sire._id, self._id, 'sire'); }
-        return res.json({ nodes, edges });
-    }catch(err){ console.error('Lineage calf error:', err); res.status(500).json({ error:'Internal Server Error' }); }
-});
-
-app.get('/lineage/cow/:id', async (req,res)=>{
-    try{
-        const { id } = req.params; if(!mongoose.isValidObjectId(id)) return res.status(400).json({ error:'Invalid cow id' });
-        // Apply community filter for data isolation
-        const communityFilter = getCommunityFilter(req);
-        const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean(); if(!cow) return res.status(404).json({ error:'Cow not found' });
-        const nodes=[]; const edges=[]; const byKey=new Map();
-        function addNode(doc, type){ if(!doc) return null; const key=String(doc._id); if(byKey.has(key)) return byKey.get(key); const node={ _id:key, type, label: (type==='cow'? (doc.cowName||doc.cowNumber||'Cow') : type==='bull'? (doc.bullName||doc.bullNumber||'Bull') : (doc.calfName||'Calf')), number: (type==='cow'? doc.cowNumber : type==='bull'? doc.bullNumber : ''), race: (type==='cow'? doc.race : type==='bull'? doc.race : doc.calfBreed), dob: (type==='cow'? doc.dob : type==='bull'? doc.dob : doc.birthDate) };
-            if(type==='bull' && doc.isInsemination) node.isInsemination=true; nodes.push(node); byKey.set(key,node); return node; }
-        function addEdge(fromId,toId,relation){ edges.push({ from:String(fromId), to:String(toId), relation }); }
-        const self = addNode(cow,'cow');
-        // Parents of cow
-        let mother=null, sire=null;
-        if(cow.motherCowNumber){ mother = await Cow.findOne({ cowNumber: cow.motherCowNumber, ...communityFilter }).lean(); }
-        if(cow.sireBullNumber){ sire = await Bull.findOne({ bullNumber: cow.sireBullNumber, ...communityFilter }).lean(); }
-        if(mother){ addNode(mother,'cow'); addEdge(mother._id, self._id, 'mother'); }
-        if(sire){ addNode(sire,'bull'); addEdge(sire._id, self._id, 'sire'); }
-        // Offspring: calves where this cow is the mother
-        const kids = await Calf.find({ motherCowNumber: cow.cowNumber, ...communityFilter }).lean();
-        for(const k of kids){ const kn = addNode(k,'calf'); addEdge(self._id, k._id, 'offspring'); if(k.sireBullNumber){ const kb = await Bull.findOne({ bullNumber: k.sireBullNumber, ...communityFilter }).lean(); if(kb){ addNode(kb,'bull'); addEdge(kb._id, k._id, 'sire'); } } }
-        return res.json({ nodes, edges });
-    }catch(err){ console.error('Lineage cow error:', err); res.status(500).json({ error:'Internal Server Error' }); }
-});
-
 // Lightweight API for a single cow profile including computed pregnancy state
 app.get('/cow-profile', async (req, res) => {
     try {
@@ -1546,7 +1510,7 @@ app.post('/cow/:id/insemination/:inseminationId/confirm', async (req,res)=>{
         if (new Date() < checkDate && !req.session.cowOverride) return res.status(403).json({ error:'Override required until pregnancy check date' });
         const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
         const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
-        const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { confirmedPregnant: true, failed: false }, { new:true }).lean();
+        const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { confirmedPregnant: true, failed: false }, { returnDocument: 'after' }).lean();
         await logAudit({ cowId:id, inseminationId, action:'insemination.confirm', actor: req.session.cowOverride? 'override':'user', payload:{ date: attempt.date }, community: req.communityId || null });
         await t.save('insemination.confirm', `Confirmed pregnancy of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json(attempt);
@@ -1567,7 +1531,7 @@ app.post('/cow/:id/insemination/:inseminationId/unconfirm', async (req,res)=>{
         if (new Date() < checkDate && !req.session.cowOverride) return res.status(403).json({ error:'Override required until pregnancy check date' });
         const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
         const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
-        const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { confirmedPregnant: false, failed: false }, { new:true }).lean();
+        const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { confirmedPregnant: false, failed: false }, { returnDocument: 'after' }).lean();
         await logAudit({ cowId:id, inseminationId, action:'insemination.unconfirm', actor: req.session.cowOverride? 'override':'user', payload:{ date: attempt.date }, community: req.communityId || null });
         await t.save('insemination.unconfirm', `Unconfirmed pregnancy of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json(attempt);
@@ -1588,7 +1552,7 @@ app.post('/cow/:id/insemination/:inseminationId/fail', async (req,res)=>{
         if (new Date() < checkDate && !req.session.cowOverride) return res.status(403).json({ error:'Override required until pregnancy check date' });
         const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
         const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
-        const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { failed: true, confirmedPregnant: false }, { new:true }).lean();
+        const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { failed: true, confirmedPregnant: false }, { returnDocument: 'after' }).lean();
         await logAudit({ cowId:id, inseminationId, action:'insemination.fail', actor: req.session.cowOverride? 'override':'user', payload:{ date: attempt.date }, community: req.communityId || null });
         await t.save('insemination.fail', `Marked insemination failed for ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json(attempt);
@@ -1608,7 +1572,7 @@ app.post('/cow/:id/calving', async (req,res)=>{
         const farm = getCommunityFilter(req);
         const t = await track(req, [[Cow, { _id: id, ...farm }], [Calf, farm], [Audit, { cowId: id }]]);
         const prev = await Cow.findOne({ _id: id, ...communityFilter }).lean();
-        const updated = await Cow.findOneAndUpdate({ _id: id, ...communityFilter }, { lastCalving: d }, { new:true }).lean();
+        const updated = await Cow.findOneAndUpdate({ _id: id, ...communityFilter }, { lastCalving: d }, { returnDocument: 'after' }).lean();
         if(!updated) return res.status(404).json({ error:'Cow not found' });
         // Create calf profile from birth data if gender is provided
         let calf = null;
@@ -1648,7 +1612,7 @@ app.post('/cow/:id/calving', async (req,res)=>{
             // If separate general calf notes provided, append to calf.notes with delimiter
             if (calfGeneralNotes){
                 const merged = [calf.notes || '', calfGeneralNotes].filter(Boolean).join('\n');
-                calf = await Calf.findByIdAndUpdate(calf._id, { notes: merged }, { new:true }).lean();
+                calf = await Calf.findByIdAndUpdate(calf._id, { notes: merged }, { returnDocument: 'after' }).lean();
             }
         }
         const audit = await Audit.create({ cowId:id, action:'cow.calving.set', actor:'override', payload:{ from: prev?.lastCalving || null, to: d, notes: notes||'', calfId: calf? calf._id : null }, community: req.communityId || null });
@@ -1701,7 +1665,7 @@ app.delete('/cow/:id/calving', async (req,res)=>{
         const communityFilter = getCommunityFilter(req);
         const t = await track(req, [[Cow, { _id: id, ...communityFilter }], [Audit, { cowId: id }]]);
         const prev = await Cow.findOne({ _id: id, ...communityFilter }).lean();
-        const updated = await Cow.findOneAndUpdate({ _id: id, ...communityFilter }, { $unset: { lastCalving: 1 } }, { new:true }).lean();
+        const updated = await Cow.findOneAndUpdate({ _id: id, ...communityFilter }, { $unset: { lastCalving: 1 } }, { returnDocument: 'after' }).lean();
         if(!updated) return res.status(404).json({ error:'Cow not found' });
         const audit = await Audit.create({ cowId:id, action:'cow.calving.clear', actor:'override', payload:{ from: prev?.lastCalving || null }, community: req.communityId || null });
         await t.save('calving.clear', `Cleared last calving of ${nameOf('cow', updated)}`, { link:`/profile/cow/${id}` });
@@ -1837,212 +1801,15 @@ app.post('/cow/:id/inseminations/restore/:auditId', async (req,res)=>{
 });
 
 // Lineage API: return parents and offspring for cows/bulls; parents for calves
+// Family tree of one animal: all generations and relatives (see lib/family.js)
 app.get('/lineage/:type/:id', async (req, res) => {
-    try{
+    try {
         const { type, id } = req.params;
-        // Apply community filter for data isolation
-        const communityFilter = getCommunityFilter(req);
-        const nodes = [];
-        const nodeMap = new Map();
-        const edges = [];
-        const edgeSet = new Set(); // dedupe
-        const keyOf = (t, _id) => `${t}:${String(_id)}`;
-        const pushNode = (doc, t) => {
-            if (!doc) return null;
-            const k = keyOf(t, doc._id);
-            if (nodeMap.has(k)) return nodeMap.get(k);
-            const n = {
-                _id: String(doc._id || ''),
-                type: t,
-                name: t === 'cow' ? (doc.cowName || '') : t === 'bull' ? (doc.bullName || '') : (doc.calfName || ''),
-                number: t === 'cow' ? (doc.cowNumber || '') : t === 'bull' ? (doc.bullNumber || '') : '',
-                race: t === 'cow' ? (doc.race || '') : t === 'bull' ? (doc.race || '') : (doc.calfBreed || ''),
-                dob: t === 'cow' ? (doc.dob || null) : t === 'bull' ? (doc.dob || null) : (doc.birthDate || null),
-                profileImageUrl: doc.profileImageUrl || null,
-                isInsemination: t === 'bull' ? !!doc.isInsemination : false,
-            };
-            n.label = n.name || n.number || (t.charAt(0).toUpperCase() + t.slice(1));
-            nodeMap.set(k, n);
-            nodes.push(n);
-            return n;
-        };
-        const addEdge = (from, to, relation) => {
-            if (!from || !to) return;
-            const e = { from: String(from._id), to: String(to._id), relation };
-            const k = `${e.from}|${e.to}|${e.relation}`;
-            if (edgeSet.has(k)) return;
-            edgeSet.add(k);
-            edges.push(e);
-        };
-        const findByNumber = async (t, num) => {
-            if (!num) return null;
-            if (t === 'cow') return await Cow.findOne({ cowNumber: num, ...communityFilter }).lean();
-            if (t === 'bull') return await Bull.findOne({ bullNumber: num, ...communityFilter }).lean();
-            return null;
-        };
-        const getParents = async (doc, t) => {
-            if (!doc) return [];
-            if (t === 'cow' || t === 'calf'){
-                const [mDoc, sDoc] = await Promise.all([
-                    doc.motherCowNumber ? Cow.findOne({ cowNumber: doc.motherCowNumber, ...communityFilter }).lean() : null,
-                    doc.sireBullNumber ? Bull.findOne({ bullNumber: doc.sireBullNumber, ...communityFilter }).lean() : null,
-                ]);
-                return [mDoc?{doc:mDoc, t:'cow', rel:'mother'}:null, sDoc?{doc:sDoc, t:'bull', rel:'sire'}:null].filter(Boolean);
-            } else if (t === 'bull'){
-                const [mDoc, sDoc] = await Promise.all([
-                    doc.motherCowNumber ? Cow.findOne({ cowNumber: doc.motherCowNumber, ...communityFilter }).lean() : null,
-                    doc.sireBullNumber ? Bull.findOne({ bullNumber: doc.sireBullNumber, ...communityFilter }).lean() : null,
-                ]);
-                return [mDoc?{doc:mDoc, t:'cow', rel:'mother'}:null, sDoc?{doc:sDoc, t:'bull', rel:'sire'}:null].filter(Boolean);
-            }
-            return [];
-        };
-        const getChildren = async (doc, t) => {
-            if (!doc) return [];
-            if (t === 'cow'){
-                const [calves, cows, bulls] = await Promise.all([
-                    Calf.find({ motherCowNumber: doc.cowNumber, ...communityFilter }).lean(),
-                    Cow.find({ motherCowNumber: doc.cowNumber, ...communityFilter }).lean(),
-                    Bull.find({ motherCowNumber: doc.cowNumber, ...communityFilter }).lean(),
-                ]);
-                return [
-                    ...calves.filter(d=> !(d.adultId && [...cows,...bulls].some(a=> String(a._id)===String(d.adultId)))).map(d=>({doc:d, t:'calf', rel:'offspring'})),
-                    ...cows.map(d=>({doc:d, t:'cow', rel:'offspring'})),
-                    ...bulls.map(d=>({doc:d, t:'bull', rel:'offspring'})),
-                ];
-            } else if (t === 'bull'){
-                const [calves, cows, bulls] = await Promise.all([
-                    Calf.find({ sireBullNumber: doc.bullNumber, ...communityFilter }).lean(),
-                    Cow.find({ sireBullNumber: doc.bullNumber, ...communityFilter }).lean(),
-                    Bull.find({ sireBullNumber: doc.bullNumber, ...communityFilter }).lean(),
-                ]);
-                return [
-                    ...calves.filter(d=> !(d.adultId && [...cows,...bulls].some(a=> String(a._id)===String(d.adultId)))).map(d=>({doc:d, t:'calf', rel:'offspring'})),
-                    ...cows.map(d=>({doc:d, t:'cow', rel:'offspring'})),
-                    ...bulls.map(d=>({doc:d, t:'bull', rel:'offspring'})),
-                ];
-            }
-            return [];
-        };
-
-        // Seed self node
-        let rootDoc=null, rootType=null;
-        if (type === 'cow') { rootDoc = await Cow.findOne({ _id: id, ...communityFilter }).lean(); rootType='cow'; }
-        else if (type === 'bull') { rootDoc = await Bull.findOne({ _id: id, ...communityFilter }).lean(); rootType='bull'; }
-        else if (type === 'calf') { rootDoc = await Calf.findOne({ _id: id, ...communityFilter }).lean(); rootType='calf'; }
-        else return res.status(400).json({ error:'Invalid type' });
-        if(!rootDoc) return res.status(404).json({ error: `${type} not found` });
-        const self = pushNode(rootDoc, rootType);
-
-        // Ancestors BFS up to 10 generations
-        const maxGen = 10;
-        let current = [{ node:self }];
-        for (let depth=1; depth<=maxGen; depth++){
-            const next=[];
-            for (const item of current){
-                const n = nodeMap.get(keyOf(item.node.type, item.node._id)) || item.node; // front node object
-                // fetch original doc by id based on type
-                let doc=null;
-                if (n.type==='cow') doc = await Cow.findOne({ _id: n._id, ...communityFilter }).lean();
-                else if (n.type==='bull') doc = await Bull.findOne({ _id: n._id, ...communityFilter }).lean();
-                else if (n.type==='calf') doc = await Calf.findOne({ _id: n._id, ...communityFilter }).lean();
-                const parents = await getParents(doc, n.type);
-                for (const p of parents){
-                    const pn = pushNode(p.doc, p.t);
-                    if (pn){
-                        addEdge(pn, n, p.rel);
-                        next.push({ node: pn });
-                    }
-                }
-            }
-            if (!next.length) break;
-            current = next;
-        }
-
-        // Descendants BFS up to 10 generations
-        current = [{ node:self }];
-        for (let depth=1; depth<=maxGen; depth++){
-            const next=[];
-            for (const item of current){
-                const n = nodeMap.get(keyOf(item.node.type, item.node._id)) || item.node;
-                let doc=null;
-                if (n.type==='cow') doc = await Cow.findOne({ _id: n._id, ...communityFilter }).lean();
-                else if (n.type==='bull') doc = await Bull.findOne({ _id: n._id, ...communityFilter }).lean();
-                else if (n.type==='calf') doc = await Calf.findOne({ _id: n._id, ...communityFilter }).lean();
-                const kids = await getChildren(doc, n.type);
-                for (const k of kids){
-                    const kn = pushNode(k.doc, k.t);
-                    if (kn){
-                        addEdge(n, kn, 'offspring');
-                        // also add explicit parent edge for grouping when possible
-                        if (n.type==='cow') addEdge(n, kn, 'mother');
-                        if (n.type==='bull') addEdge(n, kn, 'sire');
-                        next.push({ node: kn });
-                    }
-                }
-            }
-            if (!next.length) break;
-            current = next;
-        }
-
-        // Siblings for self (both maternal and paternal)
-        if (rootType==='cow' || rootType==='calf'){
-            const mNum = rootDoc.motherCowNumber; const sNum = rootDoc.sireBullNumber;
-            const [mother, sire] = await Promise.all([
-                mNum ? Cow.findOne({ cowNumber: mNum, ...communityFilter }).lean() : null,
-                sNum ? Bull.findOne({ bullNumber: sNum, ...communityFilter }).lean() : null,
-            ]);
-            const mNode = pushNode(mother, 'cow'); const sNode = pushNode(sire, 'bull');
-            if (mNode){
-                addEdge(mNode, self, 'mother');
-                const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
-                    Cow.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
-                    Bull.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
-                ]);
-                [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(mNode, sn, 'mother'); }});
-            }
-            if (sNode){
-                addEdge(sNode, self, 'sire');
-                const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
-                    Cow.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
-                    Bull.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
-                ]);
-                [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(sNode, sn, 'sire'); }});
-            }
-        } else if (rootType==='bull'){
-            const mNum = rootDoc.motherCowNumber; const sNum = rootDoc.sireBullNumber;
-            const [mother, sire] = await Promise.all([
-                mNum ? Cow.findOne({ cowNumber: mNum, ...communityFilter }).lean() : null,
-                sNum ? Bull.findOne({ bullNumber: sNum, ...communityFilter }).lean() : null,
-            ]);
-            const mNode = pushNode(mother, 'cow'); const sNode = pushNode(sire, 'bull');
-            if (mNode){
-                addEdge(mNode, self, 'mother');
-                const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
-                    Cow.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
-                    Bull.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
-                ]);
-                [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(mNode, sn, 'mother'); }});
-            }
-            if (sNode){
-                addEdge(sNode, self, 'sire');
-                const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
-                    Cow.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
-                    Bull.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
-                ]);
-                [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(sNode, sn, 'sire'); }});
-            }
-        }
-
-        return res.json({ nodes, edges });
-    } catch(err){
-        console.error('Lineage error:', err);
-        res.status(500).json({ error: 'Internal Server Error' });
-    }
+        if (!['cow', 'bull', 'calf'].includes(type) || !mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'Unknown animal' });
+        const family = await buildFamily({ Cow, Bull, Calf }, getCommunityFilter(req), type, id);
+        if (!family) return res.status(404).json({ error: 'Animal not found' });
+        res.json(family);
+    } catch (err) { console.error('Family tree error:', err); res.status(500).json({ error: 'Internal Server Error' }); }
 });
 
 // Route to add cattle
@@ -2343,7 +2110,7 @@ app.post('/edit-cattle', async (req, res) => {
 
         await enrichEdit(mapped);
         const t = await track(req, [[model, { _id: id, ...communityFilter }]]);
-        const updatedEntry = await model.findOneAndUpdate({ _id: id, ...communityFilter }, mapped, { new: true });
+        const updatedEntry = await model.findOneAndUpdate({ _id: id, ...communityFilter }, mapped, { returnDocument: 'after' });
         if (!updatedEntry) return res.status(404).send('Entry not found');
         await t.save(`${type}.edit`, `Edited ${nameOf(type, updatedEntry)}`, { link:`/profile/${type}/${id}` });
         res.status(200).json(updatedEntry);

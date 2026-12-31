@@ -130,6 +130,22 @@
             <p>Manage all communities, users, and platform settings</p>
         </div>
 
+        <% if (success) { %><div class="alert alert-success"><%= success %></div><% } %>
+        <% if (error) { %><div class="alert alert-error"><%= error %></div><% } %>
+        <% if (waiting.length) { %>
+        <div class="section-card">
+            <h2>Waiting for your approval (<%= waiting.length %>)</h2>
+            <ul class="pick-list">
+            <% waiting.forEach(u => { %><li>
+                <span><strong><%= u.farms.join(', ') || 'No farm' %></strong><small><%= u.firstName %> <%= u.lastName %> · <%= u.email %> · <%= fmtDay(u.createdAt) %></small></span>
+                <span class="status-actions">
+                    <form method="POST" action="/admin/users/<%= u._id %>/approval"><input type="hidden" name="decision" value="approve"><button type="submit" class="btn primary">Approve</button></form>
+                    <form method="POST" action="/admin/users/<%= u._id %>/approval" data-confirm="<%= u.firstName %> <%= u.lastName %> will not be able to log in. Nothing is deleted." data-confirm-ok="Decline"><input type="hidden" name="decision" value="decline"><button type="submit" class="btn muted">Decline</button></form>
+                </span></li><% }) %>
+            </ul>
+        </div>
+        <% } %>
+
         <div class="stats-grid">
             <div class="stat-card">
                 <div class="stat-value"><%= stats.totalCommunities %></div>
@@ -233,7 +249,7 @@
                                 </td>
                                 <td>
                                     <span class="badge <%= u.isActive ? 'badge-active' : 'badge-inactive' %>">
-                                        <%= u.isActive ? 'Active' : 'Inactive' %>
+                                        <%= u.pendingApproval && u.isActive ? 'Waiting' : u.isActive ? 'Active' : 'Inactive' %>
                                     </span>
                                 </td>
                                 <td><%= u.lastLogin ? fmtDay(u.lastLogin) : 'Never' %></td>

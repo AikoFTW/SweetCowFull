@@ -39,10 +39,11 @@ const loadUser = async (req, res, next) => {
                 .populate('memberships.community')
                 .lean();
             
-            if (user && user.isActive) {
+            if (user && user.isActive && !user.pendingApproval) {
                 req.user = user;
                 res.locals.user = user;
                 res.locals.me = user;
+                if (user.role === 'SuperAdmin') res.locals.pendingCount = await User.countDocuments({ pendingApproval: true, isActive: true });
                 
                 // Track impersonation status
                 req.isImpersonating = !!req.session.impersonating;

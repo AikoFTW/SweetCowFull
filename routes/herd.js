@@ -114,7 +114,7 @@ router.post('/herd/:type/:id/status', async (req, res) => {
         } else return res.status(400).json({ error: 'Unknown status.' });
 
         const t = await track(req, [[Model, filter]]);
-        const updated = await Model.findOneAndUpdate(filter, { $set: set, $unset: unset }, { new: true, runValidators: true }).lean();
+        const updated = await Model.findOneAndUpdate(filter, { $set: set, $unset: unset }, { returnDocument: 'after', runValidators: true }).lean();
         await t.save(`herd.${status}`, summary, { link: `/profile/${type}/${id}` });
         res.json({ ok: true, item: updated });
     } catch (err) { console.error('Herd status error:', err); res.status(500).json({ error: 'Could not save. Please try again.' }); }

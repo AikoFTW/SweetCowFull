@@ -227,7 +227,7 @@ OVERRIDE_SESSION_SECRET=long-random-text
 COW_OVERRIDE_PASSWORD=your-own-override-password
 ```
 
-- No `OVERRIDE_SESSION_SECRET`: a random one is made at every start.
+- No `OVERRIDE_SESSION_SECRET`: a random one is made once and kept in `.session-secret` (not in git).
 - No `COW_OVERRIDE_PASSWORD` (or the old `override123`): farm admins unlock the override with their own login password.
 
 For production, ensure strong session secrets and use HTTPS.
@@ -241,3 +241,12 @@ For production, ensure strong session secrets and use HTTPS.
 - An animal without `herdStatus` is in the herd. `sold` and `died` animals keep their record but leave lists, counts and alerts (`lib/herd.js`).
 - `/sold-animals` lists them. "Needs review" finds animals whose name or notes say sold or dead; nothing changes until an admin presses Move.
 - `lib/history.js` records what each change did in the `histories` collection, and can undo it. Undo refuses if the same data was changed again later.
+
+## Sign-ups and logins
+
+- New farms get `pendingApproval` and cannot log in until a SuperAdmin approves them on `/admin`. Older accounts and accounts made by an admin are not affected.
+- Logins are stored in the `sessions` collection, so they survive a restart.
+
+## Family tree
+
+`lib/family.js` finds all relatives; `public/js/family-tree.js` draws them on the cow, bull and calf pages. Parents are matched by number, then by name.

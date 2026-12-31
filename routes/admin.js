@@ -60,6 +60,25 @@ router.post('/stop-impersonating', async (req, res) => {
 });
 
 /**
+ * POST /admin/users/:id/approval - Approve or decline a new sign-up
+ * Declining only deactivates the account; nothing is deleted.
+ */
+router.post('/users/:id/approval', async (req, res) => {
+    try {
+        const user = await User.findOne({ _id: req.params.id, pendingApproval: true });
+        if (!user) return res.redirect('/admin?error=' + encodeURIComponent('This sign-up was already handled.'));
+        const approve = req.body.decision === 'approve';
+        user.pendingApproval = undefined;
+        if (!approve) user.isActive = false;
+        await user.save();
+        res.redirect('/admin?success=' + encodeURIComponent(`${user.firstName} ${user.lastName} was ${approve ? 'approved and can log in now' : 'declined and cannot log in'}.`));
+    } catch (error) {
+        console.error('Approval error:', error);
+        res.redirect('/admin?error=' + encodeURIComponent('Could not save the decision.'));
+    }
+});
+
+/**
  * GET /admin - Admin dashboard
  */
 router.get('/', async (req, res) => {
@@ -81,10 +100,13 @@ router.get('/', async (req, res) => {
             title: 'Super Admin Dashboard',
             communities: communityData,
             users,
+            waiting: users.filter(u => u.pendingApproval && u.isActive).map(u => ({ ...u, farms: communities.filter(c => c.owner && String(c.owner._id) === String(u._id)).map(c => c.name) })),
+            success: req.query.success || null,
+            error: req.query.error || null,
             stats: {
                 totalCommunities: communities.length,
                 totalUsers: users.length,
-                activeUsers: users.filter(u => u.isActive).length,
+                activeUsers: users.filter(u => u.isActive && !u.pendingApproval).length,
                 superAdmins: users.filter(u => u.role === 'SuperAdmin').length
             }
         });
