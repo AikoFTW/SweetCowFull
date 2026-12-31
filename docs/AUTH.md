@@ -131,6 +131,7 @@ Ensures user is a SuperAdmin.
 
 ### `getCommunityFilter(req)`
 Returns a MongoDB filter object for community-scoped queries:
+- `?communityId=` in the address works for SuperAdmin only
 - SuperAdmin without specific community: `{}` (all data)
 - Others: `{ community: currentCommunityId }`
 
@@ -222,7 +223,21 @@ Consider creating a migration script for production deployments.
 
 ```env
 mongoURI=mongodb://localhost:27017/fermatech
-OVERRIDE_SESSION_SECRET=your-secure-secret-key
+OVERRIDE_SESSION_SECRET=long-random-text
+COW_OVERRIDE_PASSWORD=your-own-override-password
 ```
 
+- No `OVERRIDE_SESSION_SECRET`: a random one is made at every start.
+- No `COW_OVERRIDE_PASSWORD` (or the old `override123`): farm admins unlock the override with their own login password.
+
 For production, ensure strong session secrets and use HTTPS.
+
+## Settings
+
+`lib/settings.js` holds every default. Order: default, then farm (Farm Settings, collection `settings`), then personal alert times (My Settings, collection `personalsettings`). An empty box means "use the level above".
+
+## Sold, died and history
+
+- An animal without `herdStatus` is in the herd. `sold` and `died` animals keep their record but leave lists, counts and alerts (`lib/herd.js`).
+- `/sold-animals` lists them. "Needs review" finds animals whose name or notes say sold or dead; nothing changes until an admin presses Move.
+- `lib/history.js` records what each change did in the `histories` collection, and can undo it. Undo refuses if the same data was changed again later.

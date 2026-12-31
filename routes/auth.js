@@ -3,6 +3,7 @@ const router = express.Router();
 const User = require('../models/user');
 const Community = require('../models/community');
 const { isAuthenticated, isNotAuthenticated, loadUser } = require('../middleware/auth');
+const limit = require('../lib/limit');
 
 // Apply loadUser middleware to all routes
 router.use(loadUser);
@@ -25,7 +26,7 @@ router.post('/login', isNotAuthenticated, async (req, res) => {
     try {
         const { email, password } = req.body;
         
-        if (!email || !password) {
+        if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
             return res.render('auth/login', {
                 title: 'Login',
                 error: 'Please provide email and password.',
@@ -33,10 +34,21 @@ router.post('/login', isNotAuthenticated, async (req, res) => {
             });
         }
         
+        // Slow down password guessing
+        const key = `login:${email.trim().toLowerCase()}:${req.ip}`;
+        if (limit.blocked(key)) {
+            return res.status(429).render('auth/login', {
+                title: 'Login',
+                error: 'Too many wrong passwords. Please wait 15 minutes and try again.',
+                email
+            });
+        }
+        
         // Find user by email
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const user = await User.findOne({ email: email.trim().toLowerCase() });
         
         if (!user) {
+            limit.fail(key);
             return res.render('auth/login', {
                 title: 'Login',
                 error: 'Invalid email or password.',
@@ -57,6 +69,7 @@ router.post('/login', isNotAuthenticated, async (req, res) => {
         const isMatch = await user.comparePassword(password);
         
         if (!isMatch) {
+            limit.fail(key);
             return res.render('auth/login', {
                 title: 'Login',
                 error: 'Invalid email or password.',
@@ -68,7 +81,11 @@ router.post('/login', isNotAuthenticated, async (req, res) => {
         user.lastLogin = new Date();
         await user.save();
         
-        // Set session
+        limit.clear(key);
+        const returnTo = req.session.returnTo;
+        
+        // New session id on login
+        await new Promise((resolve, reject) => req.session.regenerate(err => err ? reject(err) : resolve()));
         req.session.userId = user._id;
         
         // Set community context
@@ -79,10 +96,9 @@ router.post('/login', isNotAuthenticated, async (req, res) => {
             req.session.communityId = user.memberships[0].community.toString();
         }
         
-        // Redirect to original URL or dashboard
-        const returnTo = req.session.returnTo || '/';
-        delete req.session.returnTo;
-        res.redirect(returnTo);
+        // Back to the page they wanted, or the dashboard. Pages of this site only, never a file.
+        const safe = typeof returnTo === 'string' && /^\/(?![\/\\])/.test(returnTo) && !/\.\w{2,5}($|\?)/.test(returnTo);
+        res.redirect(safe ? returnTo : '/');
         
     } catch (error) {
         console.error('Login error:', error);

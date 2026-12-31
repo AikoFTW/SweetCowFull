@@ -1,3 +1,5 @@
+// Farm dates (births, calvings...) are plain days. Work in UTC so a day never shifts with the server's location.
+process.env.TZ = 'UTC';
 const dotenv = require('dotenv');
 dotenv.config();
 
@@ -10,7 +12,12 @@ const multer = require('multer');
 // Insemination model not used in current registry view
 
 // Auth imports
-const { loadUser, isAuthenticated, isMember, getCommunityFilter } = require('./middleware/auth');
+const { loadUser, isAuthenticated, isMember, isAdmin, getCommunityFilter, canManage } = require('./middleware/auth');
+const { LIFECYCLE_FIELDS, inHerd, currentCalf, isInHerd, isCurrentCalf, nameOf } = require('./lib/herd');
+const cattleSettings = require('./lib/settings');
+const { track } = require('./lib/history');
+const limit = require('./lib/limit');
+const { buildPregnancyInfo } = require('./lib/repro');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
 const communityRoutes = require('./routes/community');
@@ -32,6 +39,7 @@ db.once('open', () => {
 
 // Define schemas
 const cowSchema = new mongoose.Schema({
+    ...LIFECYCLE_FIELDS,
     community: { type: mongoose.Schema.Types.ObjectId, ref: 'Community', index: true },
     cowNumber: String,
     cowName: String,
@@ -50,6 +58,7 @@ const cowSchema = new mongoose.Schema({
 });
 
 const calfSchema = new mongoose.Schema({
+    ...LIFECYCLE_FIELDS,
     community: { type: mongoose.Schema.Types.ObjectId, ref: 'Community', index: true },
     calfName: { type: String, required: true },
     calfBreed: { type: String, required: true },
@@ -72,6 +81,7 @@ const calfSchema = new mongoose.Schema({
 });
 
 const bullSchema = new mongoose.Schema({
+    ...LIFECYCLE_FIELDS,
     community: { type: mongoose.Schema.Types.ObjectId, ref: 'Community', index: true },
     bullNumber: String,
     bullName: String,
@@ -172,20 +182,16 @@ async function logAudit(entry){
     try{ await Audit.create(entry); } catch(err){ console.error('Audit log error:', err); }
 }
 
-// Auto-graduate calves to adult cow/bull based on settings maturity months
-async function autoGraduateCalves(){
+// Graduate every ready calf of one farm. Only runs when an admin asks for it.
+async function autoGraduateCalves(community){
     try{
-        const settings = await Settings.findOne().lean();
-        const femaleMonths = settings?.femaleMaturityMonths ?? 24;
-        const maleMonths = settings?.maleMaturityMonths ?? 24;
+        const settings = cattleSettings.resolve(await Settings.findOne({ community }).lean());
         const now = new Date();
-        const calves = await Calf.find({ graduated: { $ne: true }, status: 'alive' }).lean();
+        const calves = await Calf.find({ community, ...currentCalf }).lean();
         let promotedCount = 0;
         for (const k of calves){
             if(!k.birthDate || !k.gender) continue;
-            const months = Math.floor((now - new Date(k.birthDate)) / (1000*60*60*24*30));
-            const threshold = k.gender==='female' ? femaleMonths : maleMonths;
-            if (months < threshold) continue;
+            if (!getCalfGraduationInfo(k, settings)?.ready) continue;
             // Build adult doc - inherit community from calf
             let adult=null, adultType=null;
             if (k.gender==='female'){
@@ -233,21 +239,32 @@ async function autoGraduateCalves(){
     } catch(err){ console.error('autoGraduateCalves error:', err); return { promoted: 0, error: true }; }
 }
 
+// Helpers for every page
+app.locals.fmtDay = d => { const x = new Date(d); return d && !isNaN(x) ? x.toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' }) : 'N/A'; };
+app.locals.json = v => JSON.stringify(v ?? null).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ''); // safe inside <script>
+app.locals.isInHerd = isInHerd;
+
 // Set EJS as the templating engine
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 // Serve static files from the public directory
 app.use(express.static(path.join(__dirname, 'public')));
+// Browsers ask for this on every visit; without it they were sent here after logging in.
+app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'images', 'icons', 'logo.png'), { maxAge: '7d' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' })); // For parsing application/x-www-form-urlencoded
 app.use(express.json({ limit: '50mb' })); // Middleware to parse JSON data with increased limit for imports
 
 // Session for override access (simple password gate)
+// Without a secret in .env a random one is made at start-up (never a published default).
+const crypto = require('crypto');
+if (!process.env.OVERRIDE_SESSION_SECRET) console.warn('[security] OVERRIDE_SESSION_SECRET is not set in .env; using a random one until restart.');
+app.set('trust proxy', 1); // the site runs behind the web server's proxy
 app.use(session({
-    secret: process.env.OVERRIDE_SESSION_SECRET || 'dev-override-secret',
+    secret: process.env.OVERRIDE_SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
-    cookie: { maxAge: 1000 * 60 * 60 * 24 * 7 } // 7 days for auth sessions
+    cookie: { maxAge: 1000 * 60 * 60 * 24 * 7, httpOnly: true, sameSite: 'lax', secure: 'auto' } // 7 days for auth sessions
 }));
 
 // Load user into request context
@@ -262,6 +279,14 @@ app.use((req,res,next)=>{
 // Middleware to set default title
 app.use((req, res, next) => {
     res.locals.title = '';
+    res.locals.currentPath = req.originalUrl.split('?')[0];
+    res.locals.canManage = canManage(req);
+    // Last change made by this person, shown once on the next page with an Undo button
+    res.locals.lastChange = null;
+    if (req.method === 'GET' && (req.headers.accept || '').includes('text/html') && req.session.lastChange) {
+        if (Date.now() - req.session.lastChange.at < 20000) res.locals.lastChange = req.session.lastChange;
+        delete req.session.lastChange;
+    }
     next();
 });
 
@@ -290,6 +315,9 @@ app.get('/select-community', isAuthenticated, async (req, res) => {
 app.use(isAuthenticated);
 app.use(isMember);
 
+// Sold & died, review list, history and undo
+app.use(require('./routes/herd'));
+
 // Replace mock data with database queries
 app.get('/', async (req, res) => {
     try {
@@ -297,10 +325,10 @@ app.get('/', async (req, res) => {
         const communityFilter = getCommunityFilter(req);
         
         const [cows, calves, bulls, settings, insems, confirms] = await Promise.all([
-            Cow.find(communityFilter).lean(),
-            Calf.find(communityFilter).lean(),
-            Bull.find(communityFilter).lean(),
-            Settings.findOne(communityFilter).lean(),
+            Cow.find({ ...communityFilter, ...inHerd }).lean(),
+            Calf.find({ ...communityFilter, ...currentCalf }).lean(),
+            Bull.find({ ...communityFilter, ...inHerd }).lean(),
+            cattleSettings.loadSettings(req, communityFilter),
             Insemination.find(communityFilter).lean(),
             Confirmation.find({ ...communityFilter, undone: { $ne: true } }).lean(),
         ]);
@@ -314,6 +342,7 @@ app.get('/', async (req, res) => {
 
 // Build alerts for a given anchor date (defaults to now). Week starts on Sunday.
 function buildAlerts({ cows, calves, settings, insems, confirmations }, anchorDate){
+    cows = cows.filter(isInHerd); calves = calves.filter(isCurrentCalf); // sold, died and grown-up animals get no alerts
     const now = anchorDate ? new Date(anchorDate) : new Date();
     const startOfWeek = new Date(now);
     const day = startOfWeek.getDay(); // 0=Sun
@@ -341,7 +370,7 @@ function buildAlerts({ cows, calves, settings, insems, confirmations }, anchorDa
         const repro = buildPregnancyInfo(cow, settings, records);
         const push = (date,type,label,meta)=>{ if(!date) return; const when=new Date(date); const alertDate=new Date(when); const l=lead[type]||0; alertDate.setDate(alertDate.getDate()-l); events.push({ when, alertDate, type, label, entity:{ type:'cow', id:String(cow._id), name:cow.cowName||cow.cowNumber||'Cow' }, meta }); };
         if(repro.retryWindowEnd){ push(repro.retryWindowEnd,'pregnancyCheck','Pregnancy check', { latestId: repro.latest? String(repro.latest._id):null }); }
-        if(repro.nextInseminationEarliest){ push(repro.nextInseminationEarliest,'insemination','Earliest insemination',{}); }
+        if(repro.status==='Open' && repro.nextInseminationEarliest){ push(repro.nextInseminationEarliest,'insemination','Earliest insemination',{}); }
         if(repro.dryOffDate){ push(repro.dryOffDate,'dryOff','Dry-Off',{}); }
         if(repro.changeFeedDate){ push(repro.changeFeedDate,'changeFeed','Change Feed',{}); }
         if(repro.estCalving){ push(repro.estCalving,'calving','Estimated Calving',{}); }
@@ -361,7 +390,9 @@ function buildAlerts({ cows, calves, settings, insems, confirmations }, anchorDa
     // Exclude confirmed (not undone)
     const confKey = (e)=> `${e.entity.type}:${e.entity.id}:${e.type}:${new Date(e.when).toISOString().slice(0,10)}`;
     const confirmed = new Set((confirmations||[]).filter(c=> !c.undone).map(c=> `${c.entityType}:${String(c.entityId)}:${c.type}:${new Date(c.when).toISOString().slice(0,10)}`));
-    const filtered = events.filter(e=> !confirmed.has(confKey(e)));
+    // Weaning and graduation happen once per calf, so a confirmation still counts if the age setting changes later.
+    const onceDone = new Set((confirmations||[]).filter(c=> !c.undone && ['weaning','graduation'].includes(c.type)).map(c=> `${String(c.entityId)}:${c.type}`));
+    const filtered = events.filter(e=> !confirmed.has(confKey(e)) && !onceDone.has(`${e.entity.id}:${e.type}`));
     // Derive weekly buckets and month markers
     // Build week day buckets using local midday to avoid UTC JSON shift to previous/next day
     const weekDays = [];
@@ -410,7 +441,7 @@ app.get('/alerts', async (req,res)=>{
         const [cows, calves, settings, insems, confirms] = await Promise.all([
             Cow.find(communityFilter).lean(), 
             Calf.find(communityFilter).lean(), 
-            Settings.findOne(communityFilter).lean(), 
+            cattleSettings.loadSettings(req, communityFilter), 
             Insemination.find(communityFilter).lean(), 
             Confirmation.find({ ...communityFilter, undone: { $ne: true } }).lean()
         ]);
@@ -426,6 +457,10 @@ app.post('/confirmation', async (req,res)=>{
         if(!entityType || !entityId || !type || !when) return res.status(400).json({ error:'Missing fields' });
         if(!['cow','calf','bull'].includes(entityType)) return res.status(400).json({ error:'Invalid entityType' });
         if(!mongoose.isValidObjectId(entityId)) return res.status(400).json({ error:'Invalid entityId' });
+        // Only animals of this farm
+        const animal = await { cow: Cow, calf: Calf, bull: Bull }[entityType].findOne({ _id: entityId, ...getCommunityFilter(req) }).lean();
+        if(!animal) return res.status(404).json({ error:'Animal not found' });
+        const t = await track(req, [[Confirmation, { entityId }]]);
         // Add community for data isolation
         const doc = await Confirmation.create({ 
             community: req.communityId || null,
@@ -434,6 +469,7 @@ app.post('/confirmation', async (req,res)=>{
             alertOn: alertOn? new Date(alertOn): undefined, 
             note: note||'' 
         });
+        await t.save('task.confirm', `Marked ${type.replace(/([A-Z])/g,' $1').toLowerCase()} done for ${nameOf(entityType, animal)}`, { link:`/profile/${entityType}/${entityId}` });
         return res.status(201).json(doc);
     }catch(err){ console.error('confirmation create error', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -444,8 +480,10 @@ app.post('/confirmation/:id/undo', async (req,res)=>{
         if(!mongoose.isValidObjectId(id)) return res.status(400).json({ error:'Invalid id' }); 
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
+        const t = await track(req, [[Confirmation, { _id: id, ...communityFilter }]]);
         const doc = await Confirmation.findOneAndUpdate({ _id: id, ...communityFilter }, { undone: true }, { new:true }); 
         if(!doc) return res.status(404).json({ error:'Not found' }); 
+        await t.save('task.unconfirm', `Reopened a ${doc.type.replace(/([A-Z])/g,' $1').toLowerCase()} task`, { link:`/profile/${doc.entityType}/${doc.entityId}` });
         res.json(doc); 
     }catch(err){ console.error('confirmation undo error', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -520,140 +558,66 @@ app.get('/cattle-management/history', async (req,res)=>{
     }catch(err){ console.error('Global cattle history error:', err); res.status(500).send('Internal Server Error'); }
 });
 
-// Route for Settings page
+// My settings: personal alert lead times, on top of the farm's settings. Opening the page never writes.
 app.get('/settings', async (req, res) => {
     try {
-        // Apply community filter for data isolation
-        const communityFilter = getCommunityFilter(req);
-        let settings = await Settings.findOne(communityFilter);
-        if (!settings) {
-            settings = new Settings({
-                community: req.communityId || null,
-                gestationDays: 283,
-                dryOffAfterSuccessfulInsemDays: 220,
-                changeFeedAfterSuccessfulInsemDays: 260,
-                postpartumInseminationStartDays: 60,
-                inseminationIntervalDays: 90, // Changed to days
-                calvingAlertBeforeDays: 10,
-                dryOffAlertBeforeDays: 1,
-                changeFeedAlertBeforeDays: 1,
-                pregnancyCheckAlertBeforeDays: 3,
-                inseminationAlertBeforeDays: 0,
-                graduationAlertBeforeDays: 7,
-                weaningAlertBeforeDays: 7,
-                femaleWeaningDays: 180,
-                maleWeaningDays: 180,
-                femaleMaturityMonths: 24,
-                maleMaturityMonths: 24,
-                femaleWeaningMonths: 14,
-                maleWeaningMonths: 8,
-                maleSellAgeMonths: 16,
-            });
-            await settings.save();
-        }
-        // Migration: convert legacy month-based interval if present and day value missing (preserve 0)
-        if (settings.inseminationIntervalDays == null && settings.inseminationIntervalMonths != null) {
-            const months = settings.inseminationIntervalMonths;
-            // Approximate conversion: 1 month = 30 days (domain-specific simplification)
-            settings.inseminationIntervalDays = months * 30;
-            await settings.save();
-            console.log('[settings] Migrated inseminationIntervalMonths -> inseminationIntervalDays');
-        }
-        // Provide sensible defaults for new fields if older docs exist
-        // Populate separate weaning days from legacy shared value if missing
-        if (settings.femaleWeaningDays == null) settings.femaleWeaningDays = (settings.weaningDays != null ? settings.weaningDays : 180);
-        if (settings.maleWeaningDays == null) settings.maleWeaningDays = (settings.weaningDays != null ? settings.weaningDays : 180);
-        if (settings.femaleMaturityMonths == null) settings.femaleMaturityMonths = 24;
-        if (settings.maleMaturityMonths == null) settings.maleMaturityMonths = 24;
-        if (settings.pregnancyCheckAlertBeforeDays == null) settings.pregnancyCheckAlertBeforeDays = 3;
-        if (settings.inseminationAlertBeforeDays == null) settings.inseminationAlertBeforeDays = 0;
-        if (settings.graduationAlertBeforeDays == null) settings.graduationAlertBeforeDays = 7;
-        if (settings.weaningAlertBeforeDays == null) settings.weaningAlertBeforeDays = 7;
-        await settings.save();
-        res.render('settings', { title: 'Settings', settings });
+        const community = getCommunityFilter(req).community || null;
+        const [farmDoc, mine] = await Promise.all([
+            community ? Settings.findOne({ community }).lean() : null,
+            community ? cattleSettings.PersonalSettings.findOne({ user: req.user._id, community }).lean() : null,
+        ]);
+        res.render('settings', {
+            title: 'My Settings', fields: cattleSettings.FIELDS, hasFarm: !!community,
+            farmResolved: cattleSettings.resolve(farmDoc), personal: cattleSettings.personalValues(mine),
+            success: req.query.success || null, error: req.query.error || null,
+        });
     } catch (error) {
         console.error('Error fetching settings:', error);
         res.status(500).send('Internal Server Error');
     }
 });
 
-// Route to update settings
 app.post('/settings', async (req, res) => {
     try {
-        const {
-          gestationDays,
-          dryOffAfterSuccessfulInsemDays,
-          changeFeedAfterSuccessfulInsemDays,
-          postpartumInseminationStartDays,
-          inseminationIntervalDays, // Changed to days
-          calvingAlertBeforeDays,
-          dryOffAlertBeforeDays,
-          changeFeedAlertBeforeDays,
-          femaleWeaningDays,
-          maleWeaningDays,
-          femaleMaturityMonths,
-          maleMaturityMonths,
-          pregnancyCheckAlertBeforeDays,
-          inseminationAlertBeforeDays,
-          graduationAlertBeforeDays,
-          weaningAlertBeforeDays,
-          // legacy fields may still post from older clients
-          femaleWeaningMonths,
-          maleWeaningMonths,
-          maleSellAgeMonths,
-        } = req.body;
-        // Apply community filter for data isolation
-        const communityFilter = getCommunityFilter(req);
-        let settings = await Settings.findOne(communityFilter);
-        if (!settings) {
-            settings = new Settings({
-                community: req.communityId || null
-            });
-        }
-        // Coerce numeric values safely
-        const n = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
-        settings.gestationDays = n(gestationDays);
-        settings.dryOffAfterSuccessfulInsemDays = n(dryOffAfterSuccessfulInsemDays);
-        settings.changeFeedAfterSuccessfulInsemDays = n(changeFeedAfterSuccessfulInsemDays);
-        settings.postpartumInseminationStartDays = n(postpartumInseminationStartDays);
-        settings.inseminationIntervalDays = n(inseminationIntervalDays); // Changed to days
-        settings.calvingAlertBeforeDays = n(calvingAlertBeforeDays);
-        settings.dryOffAlertBeforeDays = n(dryOffAlertBeforeDays);
-        settings.changeFeedAlertBeforeDays = n(changeFeedAlertBeforeDays);
-        settings.pregnancyCheckAlertBeforeDays = n(pregnancyCheckAlertBeforeDays);
-        settings.inseminationAlertBeforeDays = n(inseminationAlertBeforeDays);
-        settings.graduationAlertBeforeDays = n(graduationAlertBeforeDays);
-        settings.weaningAlertBeforeDays = n(weaningAlertBeforeDays);
-        // New fields: separate weaning days
-        settings.femaleWeaningDays = n(femaleWeaningDays);
-        settings.maleWeaningDays = n(maleWeaningDays);
-        settings.femaleMaturityMonths = n(femaleMaturityMonths);
-        settings.maleMaturityMonths = n(maleMaturityMonths);
-        // Legacy: keep storing if provided (not used by UI anymore)
-        settings.femaleWeaningMonths = n(femaleWeaningMonths);
-        settings.maleWeaningMonths = n(maleWeaningMonths);
-        settings.maleSellAgeMonths = n(maleSellAgeMonths);
-        await settings.save();
-        res.redirect('/settings');
+        const { PersonalSettings } = cattleSettings;
+        if (!req.communityId) return res.redirect('/settings?error=' + encodeURIComponent('Choose a farm first.'));
+        const { set, unset, errors } = cattleSettings.parse(req.body, { personalOnly: true });
+        if (errors.length) return res.redirect('/settings?error=' + encodeURIComponent(errors.join(' ')));
+        const who = { user: req.user._id, community: req.communityId };
+        const t = await track(req, [[PersonalSettings, who]]);
+        const doc = await PersonalSettings.findOne(who) || new PersonalSettings(who);
+        const values = { ...(doc.values || {}), ...set };
+        unset.forEach(k => delete values[k]);
+        doc.values = values; doc.markModified('values');
+        await doc.save();
+        await t.save('settings.personal', 'Changed personal alert settings', { link: '/settings' });
+        res.redirect('/settings?success=' + encodeURIComponent('Your alert settings were saved.'));
     } catch (error) {
         console.error('Error updating settings:', error);
-        res.status(500).send('Internal Server Error');
+        res.redirect('/settings?error=' + encodeURIComponent('Could not save the settings.'));
     }
 });
 
 // ========== IMPORT/EXPORT ENDPOINTS ==========
+// Farm admins only, and always limited to the farm that is open.
+const farmOnly = (req, res, next) => {
+    if (!req.communityId) return res.status(400).json({ error: 'Choose a farm first' });
+    req.farm = { community: getCommunityFilter(req).community };
+    next();
+};
+app.use(['/export', '/import'], isAdmin, farmOnly);
 
 // Export all data (settings, cows, bulls, calves, history)
 app.get('/export/all', async (req, res) => {
     try {
         const [settings, cows, bulls, calves, inseminations, confirmations, audits] = await Promise.all([
-            Settings.findOne().lean(),
-            Cow.find().lean(),
-            Bull.find().lean(),
-            Calf.find().lean(),
-            Insemination.find().lean(),
-            Confirmation.find().lean(),
-            Audit.find().lean(),
+            Settings.findOne(req.farm).lean(),
+            Cow.find(req.farm).lean(),
+            Bull.find(req.farm).lean(),
+            Calf.find(req.farm).lean(),
+            Insemination.find(req.farm).lean(),
+            Confirmation.find(req.farm).lean(),
+            Audit.find(req.farm).lean(),
         ]);
         
         // Embed inseminations, audits, and confirmations within each cow
@@ -705,7 +669,7 @@ app.get('/export/all', async (req, res) => {
 // Export settings only
 app.get('/export/settings', async (req, res) => {
     try {
-        const settings = await Settings.findOne().lean();
+        const settings = await Settings.findOne(req.farm).lean();
         const exportData = {
             version: '1.0',
             exportedAt: new Date().toISOString(),
@@ -725,10 +689,10 @@ app.get('/export/settings', async (req, res) => {
 app.get('/export/cows', async (req, res) => {
     try {
         const [cows, inseminations, audits, confirmations] = await Promise.all([
-            Cow.find().lean(),
-            Insemination.find().lean(),
-            Audit.find().lean(),
-            Confirmation.find({ entityType: 'cow' }).lean(),
+            Cow.find(req.farm).lean(),
+            Insemination.find(req.farm).lean(),
+            Audit.find(req.farm).lean(),
+            Confirmation.find({ ...req.farm, entityType: 'cow' }).lean(),
         ]);
         // Map inseminations and audits to each cow
         const cowsWithHistory = cows.map(cow => {
@@ -759,8 +723,8 @@ app.get('/export/cows', async (req, res) => {
 app.get('/export/bulls', async (req, res) => {
     try {
         const [bulls, confirmations] = await Promise.all([
-            Bull.find().lean(),
-            Confirmation.find({ entityType: 'bull' }).lean(),
+            Bull.find(req.farm).lean(),
+            Confirmation.find({ ...req.farm, entityType: 'bull' }).lean(),
         ]);
         const bullsWithHistory = bulls.map(bull => {
             const bullIdStr = String(bull._id);
@@ -788,8 +752,8 @@ app.get('/export/bulls', async (req, res) => {
 app.get('/export/calves', async (req, res) => {
     try {
         const [calves, confirmations] = await Promise.all([
-            Calf.find().lean(),
-            Confirmation.find({ entityType: 'calf' }).lean(),
+            Calf.find(req.farm).lean(),
+            Confirmation.find({ ...req.farm, entityType: 'calf' }).lean(),
         ]);
         const calvesWithHistory = calves.map(calf => {
             const calfIdStr = String(calf._id);
@@ -824,13 +788,13 @@ app.post('/import/preview', express.json({ limit: '50mb' }), async (req, res) =>
         
         // Check settings
         if (data.settings && Object.keys(data.settings).length > 0) {
-            const existing = await Settings.findOne().lean();
+            const existing = await Settings.findOne(req.farm).lean();
             result.settings = { incoming: data.settings, existing: existing || null, hasConflict: !!existing };
         }
         
         // Check cows (match by cowNumber)
         if (data.cows && data.cows.length > 0) {
-            const existingCows = await Cow.find().lean();
+            const existingCows = await Cow.find(req.farm).lean();
             const existingByNumber = new Map(existingCows.filter(c => c.cowNumber).map(c => [c.cowNumber, c]));
             for (const cow of data.cows) {
                 const existing = cow.cowNumber ? existingByNumber.get(cow.cowNumber) : null;
@@ -845,7 +809,7 @@ app.post('/import/preview', express.json({ limit: '50mb' }), async (req, res) =>
         
         // Check bulls (match by bullNumber)
         if (data.bulls && data.bulls.length > 0) {
-            const existingBulls = await Bull.find().lean();
+            const existingBulls = await Bull.find(req.farm).lean();
             const existingByNumber = new Map(existingBulls.filter(b => b.bullNumber).map(b => [b.bullNumber, b]));
             for (const bull of data.bulls) {
                 const existing = bull.bullNumber ? existingByNumber.get(bull.bullNumber) : null;
@@ -860,7 +824,7 @@ app.post('/import/preview', express.json({ limit: '50mb' }), async (req, res) =>
         
         // Check calves (match by calfName + birthDate)
         if (data.calves && data.calves.length > 0) {
-            const existingCalves = await Calf.find().lean();
+            const existingCalves = await Calf.find(req.farm).lean();
             const existingByKey = new Map(existingCalves.map(c => {
                 const key = `${c.calfName || ''}_${c.birthDate ? new Date(c.birthDate).toISOString().slice(0,10) : ''}`;
                 return [key, c];
@@ -893,21 +857,22 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
             return res.status(400).json({ error: 'Invalid import data' });
         }
         
+        const t = await track(req, [Settings, Cow, Bull, Calf, Insemination, Audit].map(M => [M, req.farm]));
         const stats = { settings: false, cows: { added: 0, replaced: 0, skipped: 0 }, bulls: { added: 0, replaced: 0, skipped: 0 }, calves: { added: 0, replaced: 0, skipped: 0 } };
         
         // Import settings
         if (data.settings && Object.keys(data.settings).length > 0) {
             const settingsDecision = decisions?.settings || 'skip';
             if (settingsDecision === 'replace') {
-                const { _id, __v, ...settingsData } = data.settings;
-                await Settings.findOneAndUpdate({}, settingsData, { upsert: true });
+                const { _id, __v, community, ...settingsData } = data.settings;
+                await Settings.findOneAndUpdate(req.farm, { ...settingsData, ...req.farm }, { upsert: true });
                 stats.settings = true;
             }
         }
         
         // Import cows
         if (data.cows && data.cows.length > 0) {
-            const existingCows = await Cow.find().lean();
+            const existingCows = await Cow.find(req.farm).lean();
             const existingByNumber = new Map(existingCows.filter(c => c.cowNumber).map(c => [c.cowNumber, c]));
             
             for (const cowData of data.cows) {
@@ -916,7 +881,8 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                 const existing = cowData.cowNumber ? existingByNumber.get(cowData.cowNumber) : null;
                 
                 // Extract embedded history
-                const { _id, __v, _inseminations, _audits, _confirmations, ...cowFields } = cowData;
+                const { _id, __v, _inseminations, _audits, _confirmations, ...cowRest } = cowData;
+                const cowFields = { ...cowRest, ...req.farm };
                 
                 if (existing) {
                     if (decision === 'replace') {
@@ -926,7 +892,7 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                             await Insemination.deleteMany({ cowId: updated._id });
                             for (const insem of _inseminations) {
                                 const { _id: iid, __v: iv, ...insemData } = insem;
-                                await Insemination.create({ ...insemData, cowId: updated._id });
+                                await Insemination.create({ ...insemData, ...req.farm, cowId: updated._id });
                             }
                         }
                         // Import audits
@@ -934,7 +900,7 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                             await Audit.deleteMany({ cowId: updated._id });
                             for (const audit of _audits) {
                                 const { _id: aid, __v: av, ...auditData } = audit;
-                                await Audit.create({ ...auditData, cowId: updated._id });
+                                await Audit.create({ ...auditData, ...req.farm, cowId: updated._id });
                             }
                         }
                         stats.cows.replaced++;
@@ -947,14 +913,14 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                     if (_inseminations && _inseminations.length > 0) {
                         for (const insem of _inseminations) {
                             const { _id: iid, __v: iv, cowId: oldCowId, ...insemData } = insem;
-                            await Insemination.create({ ...insemData, cowId: created._id });
+                            await Insemination.create({ ...insemData, ...req.farm, cowId: created._id });
                         }
                     }
                     // Import audits
                     if (_audits && _audits.length > 0) {
                         for (const audit of _audits) {
                             const { _id: aid, __v: av, cowId: oldCowId, ...auditData } = audit;
-                            await Audit.create({ ...auditData, cowId: created._id });
+                            await Audit.create({ ...auditData, ...req.farm, cowId: created._id });
                         }
                     }
                     stats.cows.added++;
@@ -964,7 +930,7 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
         
         // Import bulls
         if (data.bulls && data.bulls.length > 0) {
-            const existingBulls = await Bull.find().lean();
+            const existingBulls = await Bull.find(req.farm).lean();
             const existingByNumber = new Map(existingBulls.filter(b => b.bullNumber).map(b => [b.bullNumber, b]));
             
             for (const bullData of data.bulls) {
@@ -972,7 +938,8 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                 const decision = decisions?.bulls?.[identifier] || 'add';
                 const existing = bullData.bullNumber ? existingByNumber.get(bullData.bullNumber) : null;
                 
-                const { _id, __v, _confirmations, ...bullFields } = bullData;
+                const { _id, __v, _confirmations, ...bullRest } = bullData;
+                const bullFields = { ...bullRest, ...req.farm };
                 
                 if (existing) {
                     if (decision === 'replace') {
@@ -990,7 +957,7 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
         
         // Import calves
         if (data.calves && data.calves.length > 0) {
-            const existingCalves = await Calf.find().lean();
+            const existingCalves = await Calf.find(req.farm).lean();
             const existingByKey = new Map(existingCalves.map(c => {
                 const key = `${c.calfName || ''}_${c.birthDate ? new Date(c.birthDate).toISOString().slice(0,10) : ''}`;
                 return [key, c];
@@ -1002,7 +969,8 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                 const key = `${calfData.calfName || ''}_${calfData.birthDate ? new Date(calfData.birthDate).toISOString().slice(0,10) : ''}`;
                 const existing = existingByKey.get(key);
                 
-                const { _id, __v, _confirmations, ...calfFields } = calfData;
+                const { _id, __v, _confirmations, ...calfRest } = calfData;
+                const calfFields = { ...calfRest, ...req.farm };
                 
                 if (existing) {
                     if (decision === 'replace') {
@@ -1021,7 +989,7 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
         // Handle legacy format: root-level inseminations array (for backward compatibility)
         if (data.inseminations && Array.isArray(data.inseminations) && data.inseminations.length > 0) {
             // Map old cow IDs to new cow IDs based on cowNumber
-            const allCows = await Cow.find().lean();
+            const allCows = await Cow.find(req.farm).lean();
             const cowByNumber = new Map(allCows.filter(c => c.cowNumber).map(c => [c.cowNumber, c]));
             
             for (const insemData of data.inseminations) {
@@ -1034,11 +1002,12 @@ app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) =>
                 
                 if (targetCow) {
                     const { _id, __v, cowId, ...insemFields } = insemData;
-                    await Insemination.create({ ...insemFields, cowId: targetCow._id });
+                    await Insemination.create({ ...insemFields, ...req.farm, cowId: targetCow._id });
                 }
             }
         }
         
+        await t.save('import', 'Imported a backup file', { link: '/community/data' });
         res.json({ success: true, stats });
     } catch (err) {
         console.error('Import execute error:', err);
@@ -1053,10 +1022,14 @@ app.get('/cattle-registry', async (req, res) => {
     try {
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
-        const cows = await Cow.find(communityFilter);
-        const calves = await Calf.find(communityFilter);
-        const bulls = await Bull.find(communityFilter);
-        res.render('cattle-registry', { title: 'Cattle Registry', cows, calves, bulls });
+        // ?show=all also lists animals that left the herd and calves that grew up
+        const showAll = req.query.show === 'all';
+        const [cows, calves, bulls] = await Promise.all([
+            Cow.find({ ...communityFilter, ...(showAll ? {} : inHerd) }).lean(),
+            Calf.find({ ...communityFilter, ...(showAll ? {} : currentCalf) }).lean(),
+            Bull.find({ ...communityFilter, ...(showAll ? {} : inHerd) }).lean(),
+        ]);
+        res.render('cattle-registry', { title: 'Cattle Registry', cows, calves, bulls, showAll });
     } catch (error) {
         console.error('Error fetching cattle data:', error);
         res.status(500).send('Internal Server Error');
@@ -1069,10 +1042,10 @@ app.get('/cattle-viewer', async (req, res) => {
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const [cows, calves, bulls, settings, insems] = await Promise.all([
-            Cow.find(communityFilter).lean(),
-            Calf.find(communityFilter).lean(),
-            Bull.find(communityFilter).lean(),
-            Settings.findOne(communityFilter).lean(),
+            Cow.find({ ...communityFilter, ...inHerd }).lean(),
+            Calf.find({ ...communityFilter, ...currentCalf }).lean(),
+            Bull.find({ ...communityFilter, ...inHerd }).lean(),
+            cattleSettings.loadSettings(req, communityFilter),
             Insemination.find(communityFilter).lean(),
         ]);
         res.render('cattle-viewer', { title: 'Cattle Viewer', cows, calves, bulls, settings, inseminations: insems });
@@ -1118,8 +1091,10 @@ app.post('/profile/:type/:id/upload-image', upload.single('image'), async (req, 
         else return res.status(400).json({ error: 'Invalid type' });
 
         const urlPath = `/uploads/profiles/${req.file.filename}`;
+        const t = await track(req, [[Model, { _id: id, ...communityFilter }]]);
         const updated = await Model.findOneAndUpdate({ _id: id, ...communityFilter }, { profileImageUrl: urlPath }, { new: true }).lean();
         if (!updated) return res.status(404).json({ error: `${type} not found` });
+        await t.save('photo', `Changed the photo of ${nameOf(type, updated)}`, { link:`/profile/${type}/${id}` });
         return res.json({ url: urlPath, item: updated });
     } catch (err) {
         console.error('Upload error:', err);
@@ -1129,120 +1104,14 @@ app.post('/profile/:type/:id/upload-image', upload.single('image'), async (req, 
 
 // Generic profile page routes (read-only view + optional inline edit later)
 // Extended reproduction computation covering cycle windows and management dates.
-function buildPregnancyInfo(cow, settings, insems){
-    const now = new Date();
-    // Date helpers to compute day deltas without time-of-day/DST drift
-    const DAY_MS = 24*60*60*1000;
-    const toUTCYMD = (d)=> Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-    const daysBetween = (futureOrPastDate, refDate)=> Math.round((toUTCYMD(futureOrPastDate) - toUTCYMD(refDate))/DAY_MS);
-    const gestationDays = settings?.gestationDays || 283;
-    const dryOffDays = settings?.dryOffAfterSuccessfulInsemDays || 220;
-    const changeFeedDays = settings?.changeFeedAfterSuccessfulInsemDays || 260;
-    const postpartumStartDays = settings?.postpartumInseminationStartDays || 60;
-    const retryIntervalDays = settings?.inseminationIntervalDays || 90; // window until recommended retry
-    const allRecords = insems.filter(r => String(r.cowId) === String(cow._id)).sort((a,b)=> new Date(b.date) - new Date(a.date));
-    const latest = allRecords[0] || null;
-    let status = 'Open';
-    let conceptionDate = null;
-    let estCalving = null;
-    let dryOffDate = null;
-    let changeFeedDate = null;
-    let retryWindowEnd = null;
-    let nextInseminationEarliest = null; // declare early so failure branch can assign
-    let daysUntilRetryWindowEnd = null;
-    let daysUntilCalving = null;
-    let daysUntilDryOff = null;
-    let daysUntilChangeFeed = null;
-    let daysUntilLatestInsemination = null; // signed: negative = days since, positive = days until
-    let daysUntilLastCalving = null; // signed
-    let daysUntilConception = null; // signed
-    const lastCalving = cow.lastCalving ? new Date(cow.lastCalving) : null;
-    if (latest){
-        const latestDate = new Date(latest.date);
-        if (latest.confirmedPregnant){
-            status = 'Pregnant';
-            conceptionDate = latestDate;
-            estCalving = new Date(latestDate); estCalving.setDate(estCalving.getDate() + gestationDays);
-            dryOffDate = new Date(latestDate); dryOffDate.setDate(dryOffDate.getDate() + dryOffDays);
-            changeFeedDate = new Date(latestDate); changeFeedDate.setDate(changeFeedDate.getDate() + changeFeedDays);
-            daysUntilCalving = daysBetween(estCalving, now);
-            daysUntilDryOff = daysBetween(dryOffDate, now);
-            daysUntilChangeFeed = daysBetween(changeFeedDate, now);
-            daysUntilConception = daysBetween(conceptionDate, now);
-        } else if (latest.failed) {
-            // Failed attempt: cycle re-opens, earliest next attempt after retry window end
-            status = 'Open';
-            const retryBase = new Date(latestDate);
-            retryBase.setDate(retryBase.getDate() + retryIntervalDays);
-            nextInseminationEarliest = retryBase;
-            daysUntilLatestInsemination = daysBetween(latestDate, now);
-        } else {
-            status = 'Pending';
-            // retry window end = latest + retryMonths months
-            retryWindowEnd = new Date(latestDate);
-            retryWindowEnd.setDate(retryWindowEnd.getDate() + retryIntervalDays);
-            daysUntilRetryWindowEnd = daysBetween(retryWindowEnd, now);
-            daysUntilLatestInsemination = daysBetween(latestDate, now);
-        }
-        // If a calving was recorded after conception (pregnancy completed), reopen.
-        if (status === 'Pregnant' && lastCalving && conceptionDate && lastCalving > conceptionDate){
-            status = 'Open';
-            conceptionDate = null;
-            estCalving = null;
-            dryOffDate = null;
-            changeFeedDate = null;
-            daysUntilCalving = null;
-        }
-    }
-    // Next insemination earliest based on last calving when open (merge with failure retry constraint if present)
-    if (lastCalving){
-        const postpartumEarliest = new Date(lastCalving);
-        postpartumEarliest.setDate(postpartumEarliest.getDate() + postpartumStartDays);
-        if (nextInseminationEarliest){
-            // take later of existing earliest and postpartum earliest
-            if (postpartumEarliest > nextInseminationEarliest) nextInseminationEarliest = postpartumEarliest;
-        } else {
-            nextInseminationEarliest = postpartumEarliest;
-        }
-    }
-    const canAddInseminationNow = status === 'Open' && (!nextInseminationEarliest || now >= nextInseminationEarliest);
-    const canRetryNow = status === 'Pending' && retryWindowEnd && now >= retryWindowEnd;
-    const daysUntilNextInseminationEarliest = nextInseminationEarliest ? daysBetween(nextInseminationEarliest, now) : null;
-    if (cow.lastCalving){ const lc=new Date(cow.lastCalving); daysUntilLastCalving = daysBetween(lc, now); }
-    if (latest){ daysUntilLatestInsemination = daysBetween(new Date(latest.date), now); }
-    const canConfirmNow = status === 'Pending' && retryWindowEnd && now >= retryWindowEnd;
-    return {
-        status,
-        conceptionDate,
-        estCalving,
-        dryOffDate,
-        changeFeedDate,
-        retryWindowEnd,
-        nextInseminationEarliest,
-        canAddInseminationNow,
-        canRetryNow,
-        canConfirmNow,
-        gestationDays,
-        latest,
-        allRecordsCount: allRecords.length,
-        daysUntilRetryWindowEnd,
-        daysUntilCalving,
-        daysUntilDryOff,
-        daysUntilChangeFeed,
-        daysUntilLatestInsemination,
-        daysUntilLastCalving,
-        daysUntilConception,
-        daysUntilNextInseminationEarliest,
-    };
-}
-
+// (cycle calculation lives in lib/repro.js)
 app.get('/profile/cow/:id', async (req,res)=>{
     try {
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const [cow, settings, insems] = await Promise.all([
             Cow.findOne({ _id: req.params.id, ...communityFilter }).lean(),
-            Settings.findOne(communityFilter).lean(),
+            cattleSettings.loadSettings(req, communityFilter),
             Insemination.find({ cowId: req.params.id, ...communityFilter }).lean()
         ]);
         if (!cow) return res.status(404).send('Cow not found');
@@ -1325,7 +1194,7 @@ app.get('/bull/:id/history', async (req,res)=>{
 });
 
 // One-time normalization endpoint to backfill missing isInsemination field on legacy bulls.
-// POST used to avoid accidental triggering via link prefetch. Not authenticated in this minimal setup.
+// POST used to avoid accidental triggering via link prefetch. SuperAdmin only (see routes/admin.js).
 app.post('/admin/normalize-bulls', async (req,res)=>{
     try {
         const result = await Bull.updateMany({ isInsemination: { $exists: false } }, { $set: { isInsemination: false } });
@@ -1340,13 +1209,17 @@ app.post('/admin/normalize-bulls', async (req,res)=>{
 app.post('/admin/graduate-calves', async (req,res)=>{
     try{
         if(!req.session.cowOverride) return res.status(403).json({ error:'Override required' });
-        const result = await autoGraduateCalves();
+        if(!req.communityId) return res.status(400).json({ error:'Choose a farm first' });
+        const farm = { community: req.communityId };
+        const t = await track(req, [[Calf, farm], [Cow, farm], [Bull, farm], [Audit, { ...farm, action:'calf.graduate' }]]);
+        const result = await autoGraduateCalves(req.communityId);
+        await t.save('calf.graduate', `Graduated ${result.promoted} calves`);
         res.json({ ok:true, ...result });
     }catch(err){ console.error('Graduate calves error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
 
-// Background auto-graduation (daily)
-setInterval(()=>{ autoGraduateCalves().catch(()=>{}); }, 24*60*60*1000);
+// Calves graduate only when somebody presses Graduate. (A daily timer used to do it for every
+// farm with one farm's settings, which is how unexpected cows and bulls appeared.)
 
 // Lookup by cow number (for lineage links)
 app.get('/profile/cow/number/:number', async (req,res)=>{
@@ -1356,7 +1229,7 @@ app.get('/profile/cow/number/:number', async (req,res)=>{
         const cow = await Cow.findOne({ cowNumber: req.params.number, ...communityFilter }).lean();
         if (!cow) return res.status(404).send('Cow not found');
         const [settings, insems] = await Promise.all([
-            Settings.findOne(communityFilter).lean(),
+            cattleSettings.loadSettings(req, communityFilter),
             Insemination.find({ cowId: cow._id, ...communityFilter }).lean()
         ]);
         const repro = buildPregnancyInfo(cow, settings, insems);
@@ -1376,7 +1249,7 @@ app.get('/profile/bull/number/:number', async (req,res)=>{
 });
 
 function getCalfGraduationInfo(calf, settings){
-    if(!calf || !calf.birthDate || !calf.gender) return null;
+    if(!calf || !calf.birthDate || !calf.gender || !isInHerd(calf)) return null;
     const femaleMonths = settings?.femaleMaturityMonths ?? 24;
     const maleMonths = settings?.maleMaturityMonths ?? 24;
     const thresholdMonths = calf.gender==='female' ? femaleMonths : maleMonths;
@@ -1395,7 +1268,7 @@ app.get('/profile/calf/:id', async (req,res)=>{
         const communityFilter = getCommunityFilter(req);
         const calf = await Calf.findOne({ _id: req.params.id, ...communityFilter }).lean();
         if (!calf) return res.status(404).send('Calf not found');
-        const settings = await Settings.findOne(communityFilter).lean();
+        const settings = await cattleSettings.loadSettings(req, communityFilter);
         const gradInfo = getCalfGraduationInfo(calf, settings);
         res.render('profile-calf', { title:'Calf Profile', calf, gradInfo, override: !!req.session.cowOverride });
     } catch (err){ console.error(err); res.status(500).send('Internal Server Error'); }
@@ -1429,13 +1302,16 @@ app.post('/calf/:id/graduate', async (req,res)=>{
         const calf = await Calf.findOne({ _id: id, ...communityFilter });
         if(!calf) return res.status(404).json({ error:'Calf not found' });
         if(calf.graduated) return res.status(409).json({ error:'Calf already graduated' });
-        const settings = await Settings.findOne(communityFilter).lean();
+        if(!isCurrentCalf(calf)) return res.status(409).json({ error:'This calf is no longer in the herd' });
+        const settings = await cattleSettings.loadSettings(req, communityFilter);
         const info = getCalfGraduationInfo(calf, settings);
         const forced = !!req.body?.forced;
         const overrideActive = !!req.session.cowOverride;
         if((!info || !info.ready) && !(forced && overrideActive)){
             return res.status(400).json({ error:'Calf not ready for graduation' });
         }
+        const farm = { community: calf.community || null };
+        const t = await track(req, [[Calf, { _id: id }], [Cow, farm], [Bull, farm], [Audit, { ...farm, action:'calf.graduate' }]]);
         const now = new Date();
         let adult=null, adultType=null;
         if(calf.gender==='female'){
@@ -1477,6 +1353,7 @@ app.post('/calf/:id/graduate', async (req,res)=>{
         // Link audit to mother cow if available
         const actor = (forced && overrideActive) ? 'override' : 'user';
         if(calf.motherCowNumber){ const mother = await Cow.findOne({ cowNumber: calf.motherCowNumber, ...communityFilter }).lean(); if(mother){ await logAudit({ cowId: mother._id, action:'calf.graduate', actor, payload:{ calfId: calf._id, calfName: calf.calfName || '', gender: calf.gender, adultType, adultId: adult._id, forced: !!forced }, community: calf.community || null }); } }
+        await t.save('calf.graduate', `Graduated ${nameOf('calf', calf)} to ${adultType}`, { link:`/profile/${adultType}/${adult._id}` });
         return res.json({ ok:true, adult: { id:String(adult._id), type: adultType } });
     }catch(err){ console.error('Manual graduation error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1487,9 +1364,10 @@ app.get('/profile/nav/:type/:id', async (req,res)=>{
         const { type, id } = req.params;
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
+        if(!mongoose.isValidObjectId(id)) return res.status(400).json({ error:'Invalid id' });
         let list = [];
         if (type === 'cow') {
-            list = (await Cow.find(communityFilter).lean()).map(c=> ({ id:String(c._id), label:(c.cowName || c.cowNumber || '').trim() || `Cow ${String(c._id).slice(-4)}` }));
+            list = (await Cow.find({ ...communityFilter, $or: [inHerd, { _id: id }] }).lean()).map(c=> ({ id:String(c._id), label:(c.cowName || c.cowNumber || '').trim() || `Cow ${String(c._id).slice(-4)}` }));
         } else if (type === 'bull') {
             // Fetch current bull to determine grouping (herd vs insemination)
             const currentBull = await Bull.findOne({ _id: id, ...communityFilter }).lean();
@@ -1499,9 +1377,9 @@ app.get('/profile/nav/:type/:id', async (req,res)=>{
             const filter = isInsemination 
                 ? { ...communityFilter, isInsemination: true } 
                 : { ...communityFilter, $or: [ { isInsemination: false }, { isInsemination: { $exists: false } } ] };
-            list = (await Bull.find(filter).lean()).map(b=> ({ id:String(b._id), label:(b.bullName || b.bullNumber || '').trim() || `Bull ${String(b._id).slice(-4)}` }));
+            list = (await Bull.find(filter).lean()).filter(b=> isInHerd(b) || String(b._id)===id).map(b=> ({ id:String(b._id), label:(b.bullName || b.bullNumber || '').trim() || `Bull ${String(b._id).slice(-4)}` }));
         } else if (type === 'calf') {
-            list = (await Calf.find(communityFilter).lean()).map(k=> ({ id:String(k._id), label:(k.calfName || '').trim() || `Calf ${String(k._id).slice(-4)}` }));
+            list = (await Calf.find({ ...communityFilter, $or: [currentCalf, { _id: id }] }).lean()).map(k=> ({ id:String(k._id), label:(k.calfName || '').trim() || `Calf ${String(k._id).slice(-4)}` }));
         } else {
             return res.status(400).json({ error:'Invalid type' });
         }
@@ -1572,7 +1450,7 @@ app.get('/cow-profile', async (req, res) => {
         const communityFilter = getCommunityFilter(req);
         const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
         if (!cow) return res.status(404).json({ error: 'Cow not found' });
-        const settings = await Settings.findOne(communityFilter).lean();
+        const settings = await cattleSettings.loadSettings(req, communityFilter);
         const records = await Insemination.find({ cowId: id, ...communityFilter }).sort({ date: -1 }).lean();
         const repro = buildPregnancyInfo(cow, settings, records);
         res.json({ cow, reproduction: repro, override: !!req.session.cowOverride });
@@ -1587,25 +1465,31 @@ app.get('/cow-profile', async (req, res) => {
 app.get('/override/status', (req,res)=>{
     return res.json({ override: !!req.session.cowOverride });
 });
-app.post('/override/login', (req, res) => {
+app.post('/override/login', async (req, res) => {
     const { password } = req.body;
-    const expected = process.env.COW_OVERRIDE_PASSWORD || 'override123';
+    // The password comes from .env only. If none is set, a farm admin unlocks with their own login password.
+    const configured = process.env.COW_OVERRIDE_PASSWORD;
+    const expected = configured && configured !== 'override123' ? configured : null;
+    const key = `override:${req.user._id}`;
 
-    if (!password) {
-        console.warn('[override] Empty password attempt');
-        return res.status(400).json({ error: 'Password required' });
+    if (!password || typeof password !== 'string') return res.status(400).json({ error: 'Password required' });
+    if (limit.blocked(key)) return res.status(429).json({ error: 'Too many wrong passwords. Try again in 15 minutes.', override: false });
+
+    let ok = false;
+    if (expected) {
+        const h = v => crypto.createHash('sha256').update(v).digest();
+        ok = crypto.timingSafeEqual(h(password), h(expected));
+    } else if (canManage(req)) {
+        const me = await require('./models/user').findById(req.user._id);
+        ok = !!me && await me.comparePassword(password);
     }
-
-    console.log('[override] Received login attempt');
-
-    if (password === expected) {
+    if (ok) {
+        limit.clear(key);
         req.session.cowOverride = true;
-        console.log('[override] Login success');
         return res.json({ ok: true, override: true });
     }
-
-    console.warn('[override] Invalid password attempt');
-    return res.status(401).json({ error: 'Invalid password', override: false });
+    limit.fail(key);
+    return res.status(401).json({ error: expected ? 'Invalid password' : 'Invalid password. No override password is set on the server, so a farm admin must use their own login password.', override: false });
 });
 
 app.post('/override/logout', (req,res)=>{
@@ -1624,18 +1508,21 @@ app.post('/cow/:id/insemination', async (req,res)=>{
         const communityFilter = getCommunityFilter(req);
         const [cow, settings] = await Promise.all([
             Cow.findOne({ _id: id, ...communityFilter }).lean(),
-            Settings.findOne(communityFilter).lean(),
+            cattleSettings.loadSettings(req, communityFilter),
         ]);
         if(!cow) return res.status(404).json({ error:'Cow not found' });
         const d = date ? new Date(date) : new Date();
         if (isNaN(d.getTime())) return res.status(400).json({ error:'Invalid date' });
-        const postpartumStartDays = settings?.postpartumInseminationStartDays || 60;
+        const postpartumStartDays = settings?.postpartumInseminationStartDays ?? 60;
         if (!forced && cow.lastCalving){
             const earliest = new Date(cow.lastCalving); earliest.setDate(earliest.getDate() + postpartumStartDays);
             if (d < earliest) return res.status(400).json({ error:'Too early after last calving', code:'postpartum_window', earliest });
         }
+        if (!isInHerd(cow)) return res.status(409).json({ error:'This cow is no longer in the herd' });
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         const attempt = await Insemination.create({ cowId: id, date: d, confirmedPregnant: false, notes: notes||'', forced: !!forced, community: req.communityId || null });
         await logAudit({ cowId:id, inseminationId: attempt._id, action: forced? 'insemination.forced':'insemination.add', actor: (forced && req.session.cowOverride)? 'override':'user', payload:{ date:d, notes: notes||'' }, community: req.communityId || null });
+        await t.save('insemination.add', `Added ${forced? 'a forced ':'an '}insemination for ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.status(201).json(attempt);
     } catch(err){ console.error('Add insemination error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1651,14 +1538,17 @@ app.post('/cow/:id/insemination/:inseminationId/confirm', async (req,res)=>{
         const { id, inseminationId } = req.params;
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
-        const settings = await Settings.findOne(communityFilter).lean();
+        const settings = await cattleSettings.loadSettings(req, communityFilter);
         if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(inseminationId)) return res.status(400).json({ error:'Invalid id format' });
         const doc = await Insemination.findOne({ _id: inseminationId, cowId: id, ...communityFilter }).lean();
         if(!doc) return res.status(404).json({ error:'Insemination attempt not found' });
-        const interval = settings?.inseminationIntervalDays || 90; const checkDate = new Date(doc.date); checkDate.setDate(checkDate.getDate()+interval);
+        const interval = settings?.inseminationIntervalDays ?? 90; const checkDate = new Date(doc.date); checkDate.setDate(checkDate.getDate()+interval);
         if (new Date() < checkDate && !req.session.cowOverride) return res.status(403).json({ error:'Override required until pregnancy check date' });
+        const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { confirmedPregnant: true, failed: false }, { new:true }).lean();
         await logAudit({ cowId:id, inseminationId, action:'insemination.confirm', actor: req.session.cowOverride? 'override':'user', payload:{ date: attempt.date }, community: req.communityId || null });
+        await t.save('insemination.confirm', `Confirmed pregnancy of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json(attempt);
     } catch(err){ console.error('Confirm insemination error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1669,14 +1559,17 @@ app.post('/cow/:id/insemination/:inseminationId/unconfirm', async (req,res)=>{
         const { id, inseminationId } = req.params;
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
-        const settings = await Settings.findOne(communityFilter).lean();
+        const settings = await cattleSettings.loadSettings(req, communityFilter);
         if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(inseminationId)) return res.status(400).json({ error:'Invalid id format' });
         const doc = await Insemination.findOne({ _id: inseminationId, cowId: id, ...communityFilter }).lean();
         if(!doc) return res.status(404).json({ error:'Insemination attempt not found' });
-        const interval = settings?.inseminationIntervalDays || 90; const checkDate = new Date(doc.date); checkDate.setDate(checkDate.getDate()+interval);
+        const interval = settings?.inseminationIntervalDays ?? 90; const checkDate = new Date(doc.date); checkDate.setDate(checkDate.getDate()+interval);
         if (new Date() < checkDate && !req.session.cowOverride) return res.status(403).json({ error:'Override required until pregnancy check date' });
+        const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { confirmedPregnant: false, failed: false }, { new:true }).lean();
         await logAudit({ cowId:id, inseminationId, action:'insemination.unconfirm', actor: req.session.cowOverride? 'override':'user', payload:{ date: attempt.date }, community: req.communityId || null });
+        await t.save('insemination.unconfirm', `Unconfirmed pregnancy of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json(attempt);
     } catch(err){ console.error('Unconfirm insemination error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1687,14 +1580,17 @@ app.post('/cow/:id/insemination/:inseminationId/fail', async (req,res)=>{
         const { id, inseminationId } = req.params;
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
-        const settings = await Settings.findOne(communityFilter).lean();
+        const settings = await cattleSettings.loadSettings(req, communityFilter);
         if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(inseminationId)) return res.status(400).json({ error:'Invalid id format' });
         const doc = await Insemination.findOne({ _id: inseminationId, cowId: id, ...communityFilter }).lean();
         if(!doc) return res.status(404).json({ error:'Insemination attempt not found' });
-        const interval = settings?.inseminationIntervalDays || 90; const checkDate = new Date(doc.date); checkDate.setDate(checkDate.getDate()+interval);
+        const interval = settings?.inseminationIntervalDays ?? 90; const checkDate = new Date(doc.date); checkDate.setDate(checkDate.getDate()+interval);
         if (new Date() < checkDate && !req.session.cowOverride) return res.status(403).json({ error:'Override required until pregnancy check date' });
+        const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         const attempt = await Insemination.findOneAndUpdate({ _id: inseminationId, cowId: id, ...communityFilter }, { failed: true, confirmedPregnant: false }, { new:true }).lean();
         await logAudit({ cowId:id, inseminationId, action:'insemination.fail', actor: req.session.cowOverride? 'override':'user', payload:{ date: attempt.date }, community: req.communityId || null });
+        await t.save('insemination.fail', `Marked insemination failed for ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json(attempt);
     } catch(err){ console.error('Fail insemination error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1709,6 +1605,8 @@ app.post('/cow/:id/calving', async (req,res)=>{
         const communityFilter = getCommunityFilter(req);
         const d = date ? new Date(date) : new Date();
         if (isNaN(d.getTime())) return res.status(400).json({ error:'Invalid date' });
+        const farm = getCommunityFilter(req);
+        const t = await track(req, [[Cow, { _id: id, ...farm }], [Calf, farm], [Audit, { cowId: id }]]);
         const prev = await Cow.findOne({ _id: id, ...communityFilter }).lean();
         const updated = await Cow.findOneAndUpdate({ _id: id, ...communityFilter }, { lastCalving: d }, { new:true }).lean();
         if(!updated) return res.status(404).json({ error:'Cow not found' });
@@ -1754,6 +1652,7 @@ app.post('/cow/:id/calving', async (req,res)=>{
             }
         }
         const audit = await Audit.create({ cowId:id, action:'cow.calving.set', actor:'override', payload:{ from: prev?.lastCalving || null, to: d, notes: notes||'', calfId: calf? calf._id : null }, community: req.communityId || null });
+        await t.save('calving.set', calf ? `Recorded calving of ${nameOf('cow', updated)} and calf ${nameOf('calf', calf)}` : `Set last calving of ${nameOf('cow', updated)}`, { link:`/profile/cow/${id}` });
         res.json({ cow: updated, auditId: audit._id, calf: calf });
     } catch(err){ console.error('Calving record error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1769,7 +1668,9 @@ app.post('/calf', async (req,res)=>{
         const doc = { calfName, calfBreed, birthDate:d, gender:String(gender).toLowerCase(), status: status && ['alive','miscarriage','died'].includes(String(status)) ? String(status) : 'alive', notes: notes||'', community: req.communityId || null };
         if(motherCowNumber){ const m = await Cow.findOne({ cowNumber: motherCowNumber, ...communityFilter }).lean(); if(m){ doc.motherCowNumber = m.cowNumber||''; doc.motherCowName=m.cowName||''; doc.motherCowBreed=m.race||''; } else { doc.motherCowNumber = motherCowNumber; } }
         if(sireBullNumber){ const b = await Bull.findOne({ bullNumber: sireBullNumber, ...communityFilter }).lean(); if(b){ doc.sireBullNumber=b.bullNumber||''; doc.sireBullName=b.bullName||''; doc.sireBullBreed=b.race||''; } else { doc.sireBullNumber = sireBullNumber; } }
+        const t = await track(req, [[Calf, communityFilter]]);
         const calf = await Calf.create(doc);
+        await t.save('calf.add', `Added calf ${nameOf('calf', calf)}`, { link:`/profile/calf/${calf._id}` });
         res.json({ ok:true, calf });
     } catch(err){ console.error('Create calf error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1798,10 +1699,12 @@ app.delete('/cow/:id/calving', async (req,res)=>{
         if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error:'Invalid cow id' });
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
+        const t = await track(req, [[Cow, { _id: id, ...communityFilter }], [Audit, { cowId: id }]]);
         const prev = await Cow.findOne({ _id: id, ...communityFilter }).lean();
         const updated = await Cow.findOneAndUpdate({ _id: id, ...communityFilter }, { $unset: { lastCalving: 1 } }, { new:true }).lean();
         if(!updated) return res.status(404).json({ error:'Cow not found' });
         const audit = await Audit.create({ cowId:id, action:'cow.calving.clear', actor:'override', payload:{ from: prev?.lastCalving || null }, community: req.communityId || null });
+        await t.save('calving.clear', `Cleared last calving of ${nameOf('cow', updated)}`, { link:`/profile/cow/${id}` });
         res.json({ cow: updated, auditId: audit._id });
     } catch(err){ console.error('Clear calving date error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1818,9 +1721,12 @@ app.delete('/cow/:id/insemination/:inseminationId', async (req,res)=>{
         const latest = await Insemination.findOne({ cowId:id, ...communityFilter }).sort({ date:-1, _id:-1 }).lean();
         if(!latest) return res.status(404).json({ error:'No attempts recorded' });
         if(String(latest._id) !== String(inseminationId)) return res.status(400).json({ error:'Only latest attempt may be deleted' });
+        const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         const attempt = await Insemination.findOneAndDelete({ _id: latest._id, cowId: id, ...communityFilter }).lean();
         if(!attempt) return res.status(404).json({ error:'Insemination attempt not found' });
         await logAudit({ cowId:id, inseminationId: attempt._id, action:'insemination.delete', actor:'override', payload:{ snapshot: attempt }, community: req.communityId || null });
+        await t.save('insemination.delete', `Deleted latest insemination of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json({ ok: true, deletedId: attempt._id });
     } catch(err){ console.error('Delete insemination error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1836,8 +1742,11 @@ app.delete('/cow/:id/inseminations', async (req,res)=>{
         const attempts = await Insemination.find({ cowId:id, ...communityFilter }).lean();
         if(!attempts.length) return res.json({ ok:true, deleted:0 });
         const ids = attempts.map(a=> a._id);
+        const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean();
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         await Insemination.deleteMany({ cowId:id, ...communityFilter });
         const audit = await Audit.create({ cowId:id, action:'insemination.clearAll', actor:'override', payload:{ count: attempts.length, ids, snapshots: attempts }, community: req.communityId || null });
+        await t.save('insemination.clearAll', `Cleared ${attempts.length} inseminations of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json({ ok:true, deleted: attempts.length, auditId: audit._id });
     }catch(err){ console.error('Clear all inseminations error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1865,8 +1774,10 @@ app.post('/cow/:id/insemination/restore/:auditId', async (req,res)=>{
         if (!cow) return res.status(404).json({ error:'Cow not found' });
         const a = await Audit.findOne({ _id: auditId, ...communityFilter }).lean(); if(!a || a.action!=='insemination.delete' || !a.payload || !a.payload.snapshot) return res.status(404).json({ error:'Restore snapshot not found' });
         const snap = a.payload.snapshot;
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         const restored = await Insemination.create({ cowId:id, date:snap.date, confirmedPregnant: !!snap.confirmedPregnant, failed: !!snap.failed, forced: !!snap.forced, notes: snap.notes||'', community: cow.community });
         await logAudit({ cowId:id, inseminationId: restored._id, action:'insemination.restore', actor:'override', payload:{ fromAudit:a._id }, community: cow.community });
+        await t.save('insemination.restore', `Restored an insemination of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json({ ok:true, attempt: restored });
     } catch(err){ console.error('Restore insemination error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1884,11 +1795,13 @@ app.post('/cow/:id/calving/restore/:auditId', async (req,res)=>{
         if (!cow) return res.status(404).json({ error:'Cow not found' });
         const a = await Audit.findOne({ _id: auditId, ...communityFilter }).lean();
         if(!a || !['cow.calving.set','cow.calving.clear'].includes(a.action) || !a.payload) return res.status(404).json({ error:'Calving audit not found' });
+        const t = await track(req, [[Cow, { _id: id, ...communityFilter }], [Audit, { cowId: id }]]);
         const prev = a.payload.from || null;
         let updated;
         if(prev){ cow.lastCalving = new Date(prev); updated = await cow.save(); }
         else { cow.lastCalving = undefined; updated = await cow.save(); }
         await logAudit({ cowId:id, action:'cow.calving.restore', actor:'override', payload:{ fromAudit:a._id }, community: cow.community });
+        await t.save('calving.restore', `Restored last calving of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json({ ok:true, cow: updated });
     } catch(err){ console.error('Restore calving error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1914,9 +1827,11 @@ app.post('/cow/:id/inseminations/restore/:auditId', async (req,res)=>{
             const key = new Date(s.date).toISOString().slice(0,10)+'|'+(s.notes||'');
             return !existingByKey.has(key);
         }).map(s=> ({ cowId:id, date:s.date, confirmedPregnant: !!s.confirmedPregnant, failed: !!s.failed, forced: !!s.forced, notes: s.notes||'', community: cow.community }));
+        const t = await track(req, [[Insemination, { cowId: id }], [Audit, { cowId: id }]]);
         let created = [];
         if(toCreate.length){ created = await Insemination.insertMany(toCreate); }
         await logAudit({ cowId:id, action:'insemination.restoreAll', actor:'override', payload:{ fromAudit:a._id, createdCount: created.length }, community: cow.community });
+        await t.save('insemination.restoreAll', `Restored ${created.length} inseminations of ${nameOf('cow', cow)}`, { link:`/profile/cow/${id}` });
         res.json({ ok:true, restored: created.length, total: snaps.length, missing: Math.max(0, snaps.length - (existing.length + created.length)) });
     } catch(err){ console.error('Restore all inseminations error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
@@ -1991,7 +1906,7 @@ app.get('/lineage/:type/:id', async (req, res) => {
                     Bull.find({ motherCowNumber: doc.cowNumber, ...communityFilter }).lean(),
                 ]);
                 return [
-                    ...calves.map(d=>({doc:d, t:'calf', rel:'offspring'})),
+                    ...calves.filter(d=> !(d.adultId && [...cows,...bulls].some(a=> String(a._id)===String(d.adultId)))).map(d=>({doc:d, t:'calf', rel:'offspring'})),
                     ...cows.map(d=>({doc:d, t:'cow', rel:'offspring'})),
                     ...bulls.map(d=>({doc:d, t:'bull', rel:'offspring'})),
                 ];
@@ -2002,7 +1917,7 @@ app.get('/lineage/:type/:id', async (req, res) => {
                     Bull.find({ sireBullNumber: doc.bullNumber, ...communityFilter }).lean(),
                 ]);
                 return [
-                    ...calves.map(d=>({doc:d, t:'calf', rel:'offspring'})),
+                    ...calves.filter(d=> !(d.adultId && [...cows,...bulls].some(a=> String(a._id)===String(d.adultId)))).map(d=>({doc:d, t:'calf', rel:'offspring'})),
                     ...cows.map(d=>({doc:d, t:'cow', rel:'offspring'})),
                     ...bulls.map(d=>({doc:d, t:'bull', rel:'offspring'})),
                 ];
@@ -2074,50 +1989,50 @@ app.get('/lineage/:type/:id', async (req, res) => {
         if (rootType==='cow' || rootType==='calf'){
             const mNum = rootDoc.motherCowNumber; const sNum = rootDoc.sireBullNumber;
             const [mother, sire] = await Promise.all([
-                mNum ? Cow.findOne({ cowNumber: mNum }).lean() : null,
-                sNum ? Bull.findOne({ bullNumber: sNum }).lean() : null,
+                mNum ? Cow.findOne({ cowNumber: mNum, ...communityFilter }).lean() : null,
+                sNum ? Bull.findOne({ bullNumber: sNum, ...communityFilter }).lean() : null,
             ]);
             const mNode = pushNode(mother, 'cow'); const sNode = pushNode(sire, 'bull');
             if (mNode){
                 addEdge(mNode, self, 'mother');
                 const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ motherCowNumber: mNum }).lean(),
-                    Cow.find({ motherCowNumber: mNum }).lean(),
-                    Bull.find({ motherCowNumber: mNum }).lean(),
+                    Calf.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
+                    Cow.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
+                    Bull.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
                 ]);
                 [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(mNode, sn, 'mother'); }});
             }
             if (sNode){
                 addEdge(sNode, self, 'sire');
                 const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ sireBullNumber: sNum }).lean(),
-                    Cow.find({ sireBullNumber: sNum }).lean(),
-                    Bull.find({ sireBullNumber: sNum }).lean(),
+                    Calf.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
+                    Cow.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
+                    Bull.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
                 ]);
                 [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(sNode, sn, 'sire'); }});
             }
         } else if (rootType==='bull'){
             const mNum = rootDoc.motherCowNumber; const sNum = rootDoc.sireBullNumber;
             const [mother, sire] = await Promise.all([
-                mNum ? Cow.findOne({ cowNumber: mNum }).lean() : null,
-                sNum ? Bull.findOne({ bullNumber: sNum }).lean() : null,
+                mNum ? Cow.findOne({ cowNumber: mNum, ...communityFilter }).lean() : null,
+                sNum ? Bull.findOne({ bullNumber: sNum, ...communityFilter }).lean() : null,
             ]);
             const mNode = pushNode(mother, 'cow'); const sNode = pushNode(sire, 'bull');
             if (mNode){
                 addEdge(mNode, self, 'mother');
                 const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ motherCowNumber: mNum }).lean(),
-                    Cow.find({ motherCowNumber: mNum }).lean(),
-                    Bull.find({ motherCowNumber: mNum }).lean(),
+                    Calf.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
+                    Cow.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
+                    Bull.find({ motherCowNumber: mNum, ...communityFilter }).lean(),
                 ]);
                 [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(mNode, sn, 'mother'); }});
             }
             if (sNode){
                 addEdge(sNode, self, 'sire');
                 const [c1,c2,c3] = await Promise.all([
-                    Calf.find({ sireBullNumber: sNum }).lean(),
-                    Cow.find({ sireBullNumber: sNum }).lean(),
-                    Bull.find({ sireBullNumber: sNum }).lean(),
+                    Calf.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
+                    Cow.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
+                    Bull.find({ sireBullNumber: sNum, ...communityFilter }).lean(),
                 ]);
                 [...c1,...c2,...c3].forEach(d=>{ const sn = d.birthDate!==undefined? pushNode(d,'calf') : (d.bullNumber!==undefined? pushNode(d,'bull'):pushNode(d,'cow')); if (sn){ addEdge(sNode, sn, 'sire'); }});
             }
@@ -2144,12 +2059,13 @@ app.post('/add-cattle', async (req, res) => {
 
         // Helpers for cross-collection uniqueness (within community)
         const escapeRegExp = (s) => String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const notMe = {};
         const nameTaken = async (name) => {
             if (!name) return false;
             const rx = new RegExp('^' + escapeRegExp(name) + '$', 'i');
             const [c1, c2, c3] = await Promise.all([
                 Cow.findOne({ cowName: rx, ...communityFilter }).lean(),
-                Calf.findOne({ calfName: rx, ...communityFilter }).lean(),
+                Calf.findOne({ calfName: rx, graduated: { $ne: true }, ...notMe, ...communityFilter }).lean(),
                 Bull.findOne({ bullName: rx, ...communityFilter }).lean(),
             ]);
             return !!(c1 || c2 || c3);
@@ -2284,7 +2200,10 @@ app.post('/add-cattle', async (req, res) => {
             return res.status(400).json({ error: 'Invalid cattle type' });
         }
 
+        const Model = { cow: Cow, calf: Calf, bull: Bull }[type];
+        const t = await track(req, [[Model, { _id: newEntry._id }]]);
         await newEntry.save();
+        await t.save(`${type}.add`, `Added ${type} ${nameOf(type, newEntry)}`, { link:`/profile/${type}/${newEntry._id}` });
         res.status(201).json(newEntry); // Return the saved entry
     } catch (err) {
         console.error('Error adding cattle:', err);
@@ -2309,10 +2228,11 @@ app.post('/edit-cattle', async (req, res) => {
         const nameTakenExcept = async (name, excludeId) => {
             if (!name) return false;
             const rx = new RegExp('^' + escapeRegExp(name) + '$', 'i');
+            const notMe = { _id: { $ne: excludeId } };
             const [c1, c2, c3] = await Promise.all([
-                Cow.findOne({ cowName: rx, ...communityFilter }).lean(),
-                Calf.findOne({ calfName: rx, ...communityFilter }).lean(),
-                Bull.findOne({ bullName: rx, ...communityFilter }).lean(),
+                Cow.findOne({ cowName: rx, ...notMe, ...communityFilter }).lean(),
+                Calf.findOne({ calfName: rx, graduated: { $ne: true }, ...notMe, ...communityFilter }).lean(),
+                Bull.findOne({ bullName: rx, ...notMe, ...communityFilter }).lean(),
             ]);
             const found = c1 || c2 || c3;
             return found && String(found._id) !== String(excludeId);
@@ -2320,9 +2240,10 @@ app.post('/edit-cattle', async (req, res) => {
         const numberTakenExcept = async (num, excludeId) => {
             if (!num) return false;
             const rx = new RegExp('^' + escapeRegExp(num) + '$', 'i');
+            const notMe = { _id: { $ne: excludeId } };
             const [c, b] = await Promise.all([
-                Cow.findOne({ cowNumber: rx, ...communityFilter }).lean(),
-                Bull.findOne({ bullNumber: rx, ...communityFilter }).lean(),
+                Cow.findOne({ cowNumber: rx, ...notMe, ...communityFilter }).lean(),
+                Bull.findOne({ bullNumber: rx, ...notMe, ...communityFilter }).lean(),
             ]);
             const found = c || b;
             return found && String(found._id) !== String(excludeId);
@@ -2355,8 +2276,11 @@ app.post('/edit-cattle', async (req, res) => {
                     return res.status(409).send('Name already in use by another animal');
                 }
             }
-            // pass through for calves (field names already match)
-            mapped = { ...updates };
+            // Only real calf fields may be edited (never the farm it belongs to, for example)
+            ['calfName','calfBreed','birthDate','gender','notes','motherCowNumber','motherCowName','motherCowBreed','sireBullNumber','sireBullName','sireBullBreed'].forEach(k=>{
+                if (Object.prototype.hasOwnProperty.call(updates, k)) mapped[k] = updates[k];
+            });
+            if (mapped.gender && !['male','female'].includes(mapped.gender)) return res.status(400).send('Calf gender must be male or female');
         } else if (type === 'bull') {
             model = Bull;
             if (Object.prototype.hasOwnProperty.call(updates, 'registeringNumber')) {
@@ -2418,8 +2342,10 @@ app.post('/edit-cattle', async (req, res) => {
         if (parentErr) return res.status(400).send(parentErr);
 
         await enrichEdit(mapped);
+        const t = await track(req, [[model, { _id: id, ...communityFilter }]]);
         const updatedEntry = await model.findOneAndUpdate({ _id: id, ...communityFilter }, mapped, { new: true });
         if (!updatedEntry) return res.status(404).send('Entry not found');
+        await t.save(`${type}.edit`, `Edited ${nameOf(type, updatedEntry)}`, { link:`/profile/${type}/${id}` });
         res.status(200).json(updatedEntry);
     } catch (err) {
         res.status(500).send(err.message);
@@ -2480,8 +2406,10 @@ app.post('/delete-cattle', async (req, res) => {
         else if (type === 'bull') model = Bull;
         else return res.status(400).send('Invalid cattle type');
 
+        const t = await track(req, [[model, { _id: id, ...communityFilter }]]);
         const deleted = await model.findOneAndDelete({ _id: id, ...communityFilter });
         if (!deleted) return res.status(404).send('Entry not found');
+        await t.save(`${type}.delete`, `Deleted ${type} ${nameOf(type, deleted)}`);
         res.status(200).send('Entry deleted successfully');
     } catch (err) {
         res.status(500).send(err.message);
@@ -2512,9 +2440,10 @@ app.get('/get-cattle', async (req, res) => {
 
 // Verify database connection
 app.get('/test-db', async (req, res) => {
+    if (req.user.role !== 'SuperAdmin') return res.status(403).send('Not allowed');
     try {
         const testCow = await Cow.findOne();
-        console.log('Database connection test result:', testCow);
+        console.log('Database connection test: ok');
         res.status(200).send(testCow ? 'Database connection is active' : 'No data in database');
     } catch (err) {
         console.error('Database connection error:', err);

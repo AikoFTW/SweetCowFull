@@ -9,8 +9,12 @@ const isAuthenticated = (req, res, next) => {
         return next();
     }
     
-    // Store the original URL to redirect after login
-    req.session.returnTo = req.originalUrl;
+    // Background requests get a clear answer instead of the login page
+    const wantsPage = (req.headers.accept || '').includes('text/html');
+    if (!wantsPage) return res.status(401).json({ error: 'Please log in again.' });
+    
+    // Remember which page to open after login (real pages only, not icons or data)
+    if (req.method === 'GET') req.session.returnTo = req.originalUrl;
     res.redirect('/auth/login');
 };
 
@@ -38,6 +42,7 @@ const loadUser = async (req, res, next) => {
             if (user && user.isActive) {
                 req.user = user;
                 res.locals.user = user;
+                res.locals.me = user;
                 
                 // Track impersonation status
                 req.isImpersonating = !!req.session.impersonating;
@@ -49,6 +54,7 @@ const loadUser = async (req, res, next) => {
                     const community = await Community.findById(req.session.impersonatingCommunityId).lean();
                     req.community = community;
                     res.locals.community = community;
+                    res.locals.farm = community;
                     req.userRole = 'Admin'; // Impersonating user acts as Admin
                     res.locals.userRole = req.userRole;
                     return next();
@@ -60,10 +66,12 @@ const loadUser = async (req, res, next) => {
                     const community = await Community.findById(req.session.communityId).lean();
                     req.community = community;
                     res.locals.community = community;
+                    res.locals.farm = community;
                 } else if (user.memberships && user.memberships.length > 0) {
                     req.communityId = user.memberships[0].community._id;
                     req.community = user.memberships[0].community;
                     res.locals.community = user.memberships[0].community;
+                    res.locals.farm = user.memberships[0].community;
                     req.session.communityId = req.communityId.toString();
                 }
                 
@@ -78,8 +86,10 @@ const loadUser = async (req, res, next) => {
                 }
                 res.locals.userRole = req.userRole;
             } else {
-                // User not found or inactive, clear session
-                req.session.destroy();
+                // User not found or inactive: log out
+                delete req.session.userId;
+                delete req.session.communityId;
+                delete req.session.cowOverride;
             }
         } catch (error) {
             console.error('Error loading user:', error);
@@ -187,8 +197,8 @@ const getCommunityFilter = (req) => {
         return { community: req.session.impersonatingCommunityId };
     }
     
-    // Use query param if provided (for SuperAdmin cross-community queries)
-    if (req.query.communityId) {
+    // Use query param if provided. SuperAdmin only: anyone else could read another farm with it.
+    if (req.user && req.user.role === 'SuperAdmin' && /^[a-f0-9]{24}$/i.test(String(req.query.communityId || ''))) {
         return { community: req.query.communityId };
     }
     
@@ -205,6 +215,11 @@ const getCommunityFilter = (req) => {
     // No community context - return filter that matches nothing (for safety)
     return { community: null };
 };
+
+/**
+ * May this person manage the open farm? (farm Admin or SuperAdmin)
+ */
+const canManage = (req) => !!req.user && (req.user.role === 'SuperAdmin' || req.userRole === 'Admin');
 
 /**
  * Middleware to ensure community context exists for tenant-scoped routes
@@ -234,5 +249,6 @@ module.exports = {
     isAdmin,
     isMember,
     getCommunityFilter,
+    canManage,
     requireCommunity
 };

@@ -345,32 +345,6 @@
 <body>
     <%- include('../partials/header') %>
 
-    <nav class="sidebar" id="sidebar">
-        <div class="brand" style="display: flex; align-items: center;">
-            <button class="close-sidebar" aria-label="Close navigation" style="background: transparent; border: none; cursor: pointer; margin-right: 10px; position: relative;">
-                <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-                <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(-45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-            </button>
-            <img src="/images/icons/logo.png" alt="Ferma Tech Logo">
-            <h1>Ferma Tech</h1>
-        </div>
-        <ul class="nav">
-            <li><a href="/">Home</a></li>
-            <li><a href="/community/dashboard" class="active">Farm Stats</a></li>
-            <li><a href="/community/members">Members</a></li>
-            <li><a href="/community/settings">Farm Settings</a></li>
-            <li><a href="/community/data">Import/Export</a></li>
-            <li><a href="/cattle-registry">Cattle Registry</a></li>
-            <% if (user && user.role === 'SuperAdmin') { %>
-            <li><a href="/admin">Super Admin</a></li>
-            <% } %>
-        </ul>
-        <footer>
-            <span class="tag">
-                <span class="dot"></span> <%= user.firstName %> (<%= userRole %>)
-            </span>
-        </footer>
-    </nav>
 
     <main class="content">
         <div class="page-header">
@@ -430,9 +404,9 @@
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
                                             <span>🏷️ <strong>Breed:</strong> <%= cow.race || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= cow.dob ? new Date(cow.dob).toLocaleDateString() : 'N/A' %></span>
+                                            <span>📅 <strong>DOB:</strong> <%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
                                             <span>🎂 <strong>Age:</strong> <%= cow.dob ? Math.floor((new Date() - new Date(cow.dob)) / (1000*60*60*24*365)) + ' years' : 'N/A' %></span>
-                                            <span>🍼 <strong>Last Calving:</strong> <%= cow.lastCalving ? new Date(cow.lastCalving).toLocaleDateString() : 'Never' %></span>
+                                            <span>🍼 <strong>Last Calving:</strong> <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'Never' %></span>
                                         </div>
                                     </div>
                                     <div class="attention-item-parents" style="font-size: 0.7rem; color: #9ca3af; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border-radius: 6px;">
@@ -480,10 +454,10 @@
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
                                             <span>🏷️ <strong>Breed:</strong> <%= cow.race || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= cow.dob ? new Date(cow.dob).toLocaleDateString() : 'N/A' %></span>
+                                            <span>📅 <strong>DOB:</strong> <%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
                                             <span>🎂 <strong>Age:</strong> <%= cow.dob ? Math.floor((new Date() - new Date(cow.dob)) / (1000*60*60*24*365)) + ' years' : 'N/A' %></span>
-                                            <span>🍼 <strong>Last Calving:</strong> <%= cow.lastCalving ? new Date(cow.lastCalving).toLocaleDateString() : 'Never' %></span>
-                                            <span style="grid-column: span 2;">📆 <strong>Due Date:</strong> <%= new Date(cow.dueDate).toLocaleDateString() %> (<%= cow.daysUntilDue %> days)</span>
+                                            <span>🍼 <strong>Last Calving:</strong> <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'Never' %></span>
+                                            <span style="grid-column: span 2;">📆 <strong>Due Date:</strong> <%= fmtDay(cow.dueDate) %> (<%= cow.daysUntilDue %> days)</span>
                                         </div>
                                     </div>
                                     <div class="attention-item-parents" style="font-size: 0.7rem; color: #9ca3af; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border-radius: 6px;">
@@ -531,7 +505,7 @@
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
                                             <span>🏷️ <strong>Breed:</strong> <%= calf.calfBreed || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= new Date(calf.birthDate).toLocaleDateString() %></span>
+                                            <span>📅 <strong>DOB:</strong> <%= fmtDay(calf.birthDate) %></span>
                                             <span>⏱️ <strong>Age:</strong> <%= calf.ageInMonths %> months (<%= Math.floor((new Date() - new Date(calf.birthDate)) / (1000*60*60*24)) %> days)</span>
                                             <span>💚 <strong>Status:</strong> <%= calf.status || 'alive' %></span>
                                         </div>
@@ -581,7 +555,7 @@
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
                                             <span>🏷️ <strong>Breed:</strong> <%= calf.calfBreed || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= new Date(calf.birthDate).toLocaleDateString() %></span>
+                                            <span>📅 <strong>DOB:</strong> <%= fmtDay(calf.birthDate) %></span>
                                             <span>⏱️ <strong>Age:</strong> <%= calf.ageInDays %> days (<%= Math.floor(calf.ageInDays / 30) %> months)</span>
                                             <span>💚 <strong>Status:</strong> <%= calf.status || 'alive' %></span>
                                         </div>
@@ -748,12 +722,6 @@
     <%- include('../partials/footer') %>
 
     <script>
-        document.querySelector('.hamburger')?.addEventListener('click', function() {
-            document.getElementById('sidebar').classList.add('open');
-        });
-        document.querySelector('.close-sidebar')?.addEventListener('click', function() {
-            document.getElementById('sidebar').classList.remove('open');
-        });
     </script>
 </body>
 </html>

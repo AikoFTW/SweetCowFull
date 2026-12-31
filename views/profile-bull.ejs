@@ -16,27 +16,6 @@
 </head>
 <body>
   <%- include('partials/header') %>
-  <nav class="sidebar" id="sidebar">
-    <div class="brand" style="display:flex; align-items:center;">
-      <button class="close-sidebar" aria-label="Close navigation" style="background:transparent;border:none;cursor:pointer;margin-right:10px;position:relative;">
-        <span style="display:block;width:20px;height:2px;background:#000;transform:rotate(45deg);position:absolute;top:50%;left:50%;transform-origin:center;margin:-1px 0 0 -10px;"></span>
-        <span style="display:block;width:20px;height:2px;background:#000;transform:rotate(-45deg);position:absolute;top:50%;left:50%;transform-origin:center;margin:-1px 0 0 -10px;"></span>
-      </button>
-      <img src="/images/icons/logo.png" alt="Logo"><h1>Ferma Tech</h1>
-    </div>
-    <ul class="nav">
-      <li><a href="/">Home</a></li>
-      <li><a href="/community/dashboard">Farm Stats</a></li>
-      <li><a href="/cattle-viewer" class="active">Cattle Viewer</a></li>
-      <li><a href="/cattle-registry">Cattle Registry</a></li>
-      <li><a href="/community/members">Members</a></li>
-      <li><a href="/community/settings">Farm Settings</a></li>
-      <li><a href="/community/data">Import/Export</a></li>
-      <% if (typeof user !== 'undefined' && user && user.role === 'SuperAdmin') { %>
-      <li><a href="/admin">Super Admin</a></li>
-      <% } %>
-    </ul>
-  </nav>
   <main class="content">
     <a href="javascript:history.back()" class="btn muted" style="text-decoration:none;display:inline-block;padding:6px 10px;">← Back</a>
     <h1 style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">Bull Profile
@@ -46,6 +25,7 @@
         <span style="background:#198754;color:#fff;font-size:.65rem;padding:4px 8px;border-radius:999px;letter-spacing:.5px;">Herd</span>
       <% } %>
     </h1>
+    <%- include('partials/animal-status', { animal: bull, type: 'bull' }) %>
     <div id="profile-nav" style="display:flex;gap:10px;margin:6px 0 14px;align-items:center;flex-wrap:wrap;">
       <button type="button" id="prevProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Prev</button>
       <button type="button" id="nextProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Next</button>
@@ -69,7 +49,7 @@
         <label>Bull Number:</label><span id="v-bullNumber"><%= bull.bullNumber || 'N/A' %></span>
         <label>Bull Name:</label><span id="v-bullName"><%= bull.bullName || 'N/A' %></span>
         <label>Bull Race:</label><span id="v-race"><%= bull.race || 'N/A' %></span>
-        <label>Date of Birth:</label><span id="v-dob"><%= bull.dob ? new Date(bull.dob).toLocaleDateString() : 'N/A' %></span>
+        <label>Date of Birth:</label><span id="v-dob"><%= bull.dob ? fmtDay(bull.dob) : 'N/A' %></span>
         <label>Notes:</label><span id="v-notes"><%= bull.notes || '—' %></span>
       </div>
       <form id="edit-form" class="kv" style="display:none;">
@@ -77,7 +57,7 @@
         <label>Bull Name:</label><input name="registeringName" value="<%= bull.bullName || '' %>">
         <label>Bull Race:</label><input name="registeringRace" value="<%= bull.race || '' %>">
         <label>Date of Birth:</label><input type="date" name="dob" value="<%= bull.dob ? new Date(bull.dob).toISOString().slice(0,10) : '' %>">
-        <label>Notes:</label><input name="notes" value="<%- (bull.notes || '').replace(/"/g,'&quot;') %>">
+        <label>Notes:</label><input name="notes" value="<%= bull.notes || '' %>">
         <input type="hidden" name="type" value="bull">
         <input type="hidden" name="id" value="<%= bull._id %>">
       </form>
@@ -120,7 +100,7 @@
   </main>
   <div id="toast" style="position:fixed;bottom:16px;left:16px;display:none;"></div>
   <script>
-    function toast(msg){const t=document.getElementById('toast');const i=document.createElement('div');i.textContent=msg;i.style.cssText='background:#111;color:#fff;padding:10px 14px;margin-top:8px;border-radius:10px;min-width:200px;';t.appendChild(i);t.style.display='block';setTimeout(()=>{i.remove();if(!t.children.length)t.style.display='none';},1600);}    
+    function toast(msg){ FT.toast(msg,{type:/fail/i.test(msg)?'error':'info'}); }
   const eb=document.getElementById('editBtn'); const sb=document.getElementById('saveBtn'); const cb=document.getElementById('cancelBtn'); const kv=document.getElementById('view-kv'); const form=document.getElementById('edit-form');
   const changePhotoBtn=document.getElementById('changePhotoBtn'); const pfpInput=document.getElementById('pfpInput'); const avatar=document.getElementById('avatar');
     eb.addEventListener('click',()=>{kv.style.display='none';form.style.display='grid';eb.style.display='none';sb.style.display='inline-block';cb.style.display='inline-block';});
@@ -131,7 +111,7 @@
         document.getElementById('v-bullNumber').textContent=u.bullNumber||'N/A';
         document.getElementById('v-bullName').textContent=u.bullName||'N/A';
         document.getElementById('v-race').textContent=u.race||'N/A';
-        document.getElementById('v-dob').textContent=u.dob? new Date(u.dob).toLocaleDateString():'N/A';
+        document.getElementById('v-dob').textContent=u.dob? fmtDay(u.dob):'N/A';
         document.getElementById('v-notes').textContent=u.notes||'—';
         cb.click(); toast('Saved');
       } catch(e){ toast('Save failed: '+e.message); }
@@ -169,7 +149,7 @@
         modal.addEventListener('click',(e)=>{ if(e.target===modal){ modal.remove(); modal=null; } });
         return modal;
       }
-      function fmt(d){ try{ return new Date(d).toLocaleDateString(); }catch(_){ return 'N/A'; } }
+      function fmt(d){ try{ return fmtDay(d); }catch(_){ return 'N/A'; } }
       function cap(s){ return (s||'').charAt(0).toUpperCase()+(s||'').slice(1); }
       btn.addEventListener('click', async ()=>{
         build(); const list=document.getElementById('bullHistList'); list.innerHTML='<div style="opacity:.6;font-size:.8rem;">Loading...</div>';
@@ -194,7 +174,7 @@
       const prevBtn=document.getElementById('prevProfile');
       const nextBtn=document.getElementById('nextProfile');
       const registryBtn=document.getElementById('goRegistry');
-      registryBtn.onclick=()=>{ window.location.href=`/cattle-registry?focus=bull:<%= bull._id %>&openInfo=true`; };
+      registryBtn.onclick=()=>{ window.location.href=`/cattle-registry?focus=bull:<%= bull._id %>&openInfo=true<%= isInHerd(bull) ? '' : '&show=all' %>`; };
       fetch('/profile/nav/bull/<%= bull._id %>')
         .then(r=>r.json())
         .then(nav=>{
@@ -301,7 +281,7 @@
         if(selfNode && n._id===selfNode._id){ el.style.borderColor='#0d6efd'; el.style.boxShadow='0 6px 16px rgba(13,110,253,.15)'; }
         if(n.type==='bull' && n.isInsemination){ const ai=document.createElement('div'); ai.textContent='AI'; ai.style.cssText='position:absolute;right:12px;top:-10px;background:#6f42c1;color:#fff;padding:2px 6px;border-radius:999px;font-size:.55rem;letter-spacing:.5px;opacity:.95;box-shadow:0 2px 4px rgba(0,0,0,.25);pointer-events:none;'; el.appendChild(ai); }
         const rel = relationMap[n._id]; if(rel){ const b=document.createElement('div'); b.textContent=rel; b.style.cssText='position:absolute;left:12px;top:-10px;background:#212529;color:#fff;padding:2px 8px;border-radius:999px;font-size:.55rem;letter-spacing:.5px;opacity:.9;box-shadow:0 2px 4px rgba(0,0,0,.25);pointer-events:none;'; el.appendChild(b); }
-        const tip=document.createElement('div'); tip.style.cssText='position:absolute;pointer-events:none;background:#212529;color:#fff;padding:6px 8px;border-radius:6px;font-size:.65rem;line-height:1.2;opacity:0;transform:translate(-50%,-8px);transition:opacity .15s;z-index:1000;'; tip.innerHTML=`<strong>${n.label}</strong><br>${n.type}${n.number?('<br>#'+n.number):''}${n.race?('<br>'+n.race):''}${n.dob?('<br>DOB: '+new Date(n.dob).toLocaleDateString()):''}`; stage.appendChild(tip); el.addEventListener('mouseenter',()=>{ el.style.boxShadow='0 8px 18px rgba(0,0,0,.12)'; el.style.transform='translateY(-2px)'; const r=el.getBoundingClientRect(); const cR=container.getBoundingClientRect(); const lx=((r.left-cR.left - tx)/scale + (r.width/2)/scale); const ly=((r.top-cR.top - ty)/scale - 4/scale); tip.style.left=lx+'px'; tip.style.top=ly+'px'; tip.style.opacity='1'; }); el.addEventListener('mouseleave',()=>{ el.style.boxShadow='0 3px 8px rgba(0,0,0,.04)'; el.style.transform='none'; tip.style.opacity='0'; });
+        const tip=document.createElement('div'); tip.style.cssText='position:absolute;pointer-events:none;background:#212529;color:#fff;padding:6px 8px;border-radius:6px;font-size:.65rem;line-height:1.2;opacity:0;transform:translate(-50%,-8px);transition:opacity .15s;z-index:1000;'; tip.innerHTML=`<strong>${n.label}</strong><br>${n.type}${n.number?('<br>#'+n.number):''}${n.race?('<br>'+n.race):''}${n.dob?('<br>DOB: '+fmtDay(n.dob)):''}`; stage.appendChild(tip); el.addEventListener('mouseenter',()=>{ el.style.boxShadow='0 8px 18px rgba(0,0,0,.12)'; el.style.transform='translateY(-2px)'; const r=el.getBoundingClientRect(); const cR=container.getBoundingClientRect(); const lx=((r.left-cR.left - tx)/scale + (r.width/2)/scale); const ly=((r.top-cR.top - ty)/scale - 4/scale); tip.style.left=lx+'px'; tip.style.top=ly+'px'; tip.style.opacity='1'; }); el.addEventListener('mouseleave',()=>{ el.style.boxShadow='0 3px 8px rgba(0,0,0,.04)'; el.style.transform='none'; tip.style.opacity='0'; });
         stage.appendChild(el); elemFor[String(n._id)]=el; enableDrag(el); }
       function centerX(x){ return x - size.w/2; } function centerY(y){ return y - size.h/2; }
       // Layout modes

@@ -1,0 +1,24 @@
+<%# Status bar on top of a cow, bull or calf page. Needs: animal, type %>
+<% const asName = animal.cowName || animal.bullName || animal.calfName || animal.cowNumber || animal.bullNumber || 'This animal';
+   const asIso = d => d ? new Date(d).toISOString().slice(0, 10) : '';
+   const asGone = animal.herdStatus === 'sold' || animal.herdStatus === 'died';
+   const asLost = type === 'calf' && ['died', 'miscarriage'].includes(animal.status);
+   const asData = { type, id: String(animal._id), name: asName, status: asGone ? animal.herdStatus : (asLost ? 'died' : 'sold'),
+     values: { confirming: !!animal.needsReview, date: asIso(animal.herdStatus === 'sold' ? animal.saleDate : animal.deathDate), price: animal.salePrice, buyer: animal.saleBuyer, notes: animal.herdStatus === 'sold' ? animal.saleNotes : animal.deathNotes } }; %>
+<% if (type === 'calf' && animal.graduated) { %>
+  <div class="status-bar info">This calf has grown up.
+    <% if (animal.adultId) { %><a href="/profile/<%= animal.adultType %>/<%= animal.adultId %>">Open the <%= animal.adultType %> record</a><% } %></div>
+<% } else if (asGone || asLost) { %>
+  <div class="status-bar <%= animal.herdStatus === 'sold' ? 'sold' : 'died' %>">
+    <span><strong><%= animal.herdStatus === 'sold' ? 'Sold' : (animal.status === 'miscarriage' ? 'Miscarriage' : 'Died') %></strong>
+      <% if (animal.needsReview) { %>· needs review: add the date to confirm
+      <% } else if (animal.herdStatus === 'sold') { %>on <%= fmtDay(animal.saleDate) %><% if (animal.salePrice != null) { %> · <%= animal.salePrice.toLocaleString('en-US') %> MAD<% } %><% if (animal.saleBuyer) { %> · <%= animal.saleBuyer %><% } %><% if (animal.saleNotes) { %> · <%= animal.saleNotes %><% } %>
+      <% } else { %><% if (animal.deathDate) { %>on <%= fmtDay(animal.deathDate) %><% } %><% if (animal.deathNotes) { %> · <%= animal.deathNotes %><% } %><% } %></span>
+    <span class="status-actions">
+      <button type="button" class="btn primary" data-herd="<%= JSON.stringify(asData) %>"><%= animal.needsReview ? 'Confirm details' : 'Edit details' %></button>
+      <button type="button" class="btn muted" data-herd="<%= JSON.stringify({ ...asData, action: 'back' }) %>">Bring back to herd</button>
+    </span>
+  </div>
+<% } else { %>
+  <div class="status-bar"><span>In the herd</span><span class="status-actions"><button type="button" class="btn muted" data-herd="<%= JSON.stringify(asData) %>">Mark as sold or died</button></span></div>
+<% } %>

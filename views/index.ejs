@@ -9,34 +9,6 @@
 <body>
     <%- include('partials/header') %>
 
-    <nav class="sidebar" id="sidebar">
-      
-      <div class="brand" style="display: flex; align-items: center;">
-        <button class="close-sidebar" aria-label="Close navigation" style="background: transparent; border: none; cursor: pointer; margin-right: 10px; position: relative;">
-          <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-          <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(-45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-        </button>
-        <img src="/images/icons/logo.png" alt="Ferma Tech Logo">
-        <h1>Ferma Tech</h1>
-      </div>
-      <ul class="nav">
-        <li><a href="/" class="active">Home</a></li>
-        <li><a href="/community/dashboard">Farm Stats</a></li>
-        <li><a href="/cattle-viewer">Cattle Viewer</a></li>
-        <li><a href="/cattle-registry">Cattle Registry</a></li>
-        <li><a href="/community/members">Members</a></li>
-        <li><a href="/community/settings">Farm Settings</a></li>
-        <li><a href="/community/data">Import/Export</a></li>
-        <% if (typeof user !== 'undefined' && user && user.role === 'SuperAdmin') { %>
-        <li><a href="/admin">Super Admin</a></li>
-        <% } %>
-      </ul>
-      <footer>
-        <span class="tag" style="font-size: 1rem; padding: 10px 14px;">
-          <span class="dot" style="width: 12px; height: 12px;"></span> <% if (typeof user !== 'undefined' && user) { %><%= user.firstName %><% } else { %>Online<% } %>
-        </span>
-      </footer>
-    </nav>
 
     <main class="content" style="padding:16px;">
       <% const A = (typeof alerts !== 'undefined' && alerts) ? alerts : { week: [], month: { days: [] } }; %>
@@ -62,7 +34,7 @@
                     <span class="dot <%= colorMap[it.type] ? ('type-' + it.type) : 'type-default' %>" style="width:8px;height:8px;border-radius:999px;"></span>
                     <div style="display:flex;flex-direction:column;">
                       <div style="font-weight:700;font-size:.85rem;color:#212529;"><%= it.label %> — <a href="/profile/<%= it.entity.type %>/<%= it.entity.id %>"><%= it.entity.name %></a></div>
-                      <div style="font-size:.7rem;color:#6c757d;">Event: <%= new Date(it.when).toLocaleDateString() %></div>
+                      <div style="font-size:.7rem;color:#6c757d;">Event: <%= fmtDay(it.when) %></div>
                     </div>
                   </div>
                 <% }); %>
@@ -136,7 +108,7 @@
                       <span class="dot <%= colorMap[it.type] ? ('type-' + it.type) : 'type-default' %>" style="width:8px;height:8px;border-radius:999px;"></span>
                       <div style="display:flex;flex-direction:column;">
                         <div style="font-weight:700;font-size:.8rem;color:#212529;"><%= it.label %></div>
-                        <div style="font-size:.7rem;color:#6c757d;">for <a href="/profile/<%= it.entity.type %>/<%= it.entity.id %>"><%= it.entity.name %></a> • Alert: <%= new Date(day.date).toLocaleDateString() %> • Event: <%= new Date(it.when).toLocaleDateString() %></div>
+                        <div style="font-size:.7rem;color:#6c757d;">for <a href="/profile/<%= it.entity.type %>/<%= it.entity.id %>"><%= it.entity.name %></a> • Alert: <%= fmtDay(day.date) %> • Event: <%= fmtDay(it.when) %></div>
                       </div>
                     </div>
                   <% }); %>
@@ -210,7 +182,7 @@
 
     <%- include('partials/footer') %>
 
-    <script id="alertsData" type="application/json"><%- JSON.stringify(typeof alerts !== 'undefined' ? alerts : {}) %></script>
+    <script id="alertsData" type="application/json"><%- json(typeof alerts !== 'undefined' ? alerts : {}) %></script>
 
     <style>
       @media (max-width: 900px){ .dashboard-grid{ grid-template-columns: 1fr !important; } }
@@ -228,12 +200,9 @@
       .dot.type-weaning{ background:#0ea5e9; }
     </style>
     <script>
-      const sidebar = document.getElementById('sidebar');
-      const hamburger = document.querySelector('.hamburger');
-      const closeSidebar = document.querySelectorAll('.close-sidebar');
       const colorMapJS = { calving:'#0d6efd', dryOff:'#20c997', changeFeed:'#fd7e14', pregnancyCheck:'#6f42c1', insemination:'#198754', graduation:'#dc3545', weaning:'#0ea5e9' };
       let alertsState = JSON.parse((document.getElementById('alertsData') && document.getElementById('alertsData').textContent) || '{}');
-      let selectedMonth = { year: (alertsState.month&&alertsState.month.year) || (alertsState.monthDue&&alertsState.monthDue.year) || new Date().getFullYear(), monthIndex: (alertsState.month&&alertsState.month.monthIndex) || (alertsState.monthDue&&alertsState.monthDue.monthIndex) || new Date().getMonth() };
+      let selectedMonth = { year: alertsState.month?.year ?? alertsState.monthDue?.year ?? new Date().getFullYear(), monthIndex: alertsState.month?.monthIndex ?? alertsState.monthDue?.monthIndex ?? new Date().getMonth() };
       let selectedAnchor = null; // { y, m, d } for locally-selected day
       let completedMap = new Map(); // key 'YYYY-MM-DD' -> array of confirmations
       let nextMonthState = null; // cache next month's alerts for Upcoming spanning months
@@ -241,23 +210,8 @@
       function setMonthTitle(){ const t=document.getElementById('monthTitle'); if(!t) return; t.textContent=`${monthName(selectedMonth.monthIndex)} ${selectedMonth.year}`; }
       setMonthTitle();
 
-      hamburger.addEventListener('click', () => {
-        sidebar.classList.toggle('open');
-      });
 
-      closeSidebar.forEach(button => {
-        button.addEventListener('click', () => {
-          sidebar.classList.remove('open');
-        });
-      });
 
-      document.addEventListener('click', (e) => {
-        const outsideSidebar = !sidebar || !sidebar.contains(e.target);
-        const outsideHamburger = !hamburger || !hamburger.contains(e.target);
-        if (outsideSidebar && outsideHamburger) {
-          sidebar && sidebar.classList.remove('open');
-        }
-      });
       // Calendar click -> reload weekly via /alerts with anchor
       (function(){
         const grid = document.querySelectorAll('.calendar-day');
@@ -278,8 +232,8 @@
         function getWeekRange(){ const week=(alertsState.week||[]); if(week.length){ const start=new Date(week[0].date); const end=new Date(week[week.length-1].date); return { from: localYMD(start), to: localYMD(end) }; } const today=new Date(); const start=new Date(today); start.setDate(today.getDate()-today.getDay()); const end=new Date(start); end.setDate(start.getDate()+6); return { from: localYMD(start), to: localYMD(end) }; }
         function getMonthRange(){ const y=selectedMonth.year; const m=selectedMonth.monthIndex; const first=ymd(y,m,1); const lastDay=new Date(y,m+1,0).getDate(); const last=ymd(y,m,lastDay); return { from:first, to:last }; }
         async function fetchCompletedRange(from,to){ try{ const r=await fetch(`/confirmations-range?from=${from}&to=${to}`); if(!r.ok) return []; return r.json(); }catch(_){ return []; } }
-        async function loadCompletedWeek(){ const {from,to}=getWeekRange(); const list=await fetchCompletedRange(from,to); completedMap = new Map(); for(const c of list){ const key = localYMD(new Date(c.when)); const arr = completedMap.get(key) || []; arr.push(c); completedMap.set(key, arr); } }
-        async function loadCompletedMonth(){ const {from,to}=getMonthRange(); const list=await fetchCompletedRange(from,to); completedMap = new Map(completedMap); for(const c of list){ const key = localYMD(new Date(c.when)); const arr = completedMap.get(key) || []; arr.push(c); completedMap.set(key, arr); } }
+        async function loadCompletedWeek(){ const {from,to}=getWeekRange(); const list=await fetchCompletedRange(from,to); completedMap = new Map(); for(const c of list){ const key = new Date(c.when).toISOString().slice(0,10); const arr = completedMap.get(key) || []; arr.push(c); completedMap.set(key, arr); } }
+        async function loadCompletedMonth(){ const {from,to}=getMonthRange(); const list=await fetchCompletedRange(from,to); completedMap = new Map(completedMap); for(const c of list){ const key = new Date(c.when).toISOString().slice(0,10); const arr = completedMap.get(key) || []; arr.push(c); completedMap.set(key, arr); } }
         function activeTypes(){ const inputs = document.querySelectorAll('#filterPanel .flt'); if(!inputs || !inputs.length){ return ['calving','dryOff','changeFeed','pregnancyCheck','insemination','graduation','weaning']; } return Array.from(inputs).filter(ch=> ch.checked).map(ch=> ch.value); }
         function filterItems(list){ const allow=new Set(activeTypes()); return (list||[]).filter(it=> allow.has(it.type)); }
         function sameYMD(a, ymd){ return a && ymd && a.getFullYear()===ymd.y && a.getMonth()===ymd.m && a.getDate()===ymd.d; }
@@ -298,7 +252,7 @@
                 <span class=\"dot\" style=\"width:8px;height:8px;border-radius:999px;background:${colorMapJS[it.type]||'#adb5bd'};\"></span>
                 <div style=\"display:flex;flex-direction:column;\">
                   <div style=\"font-weight:700;font-size:.8rem;color:#212529;\">${it.label}</div>
-                  <div style=\"font-size:.7rem;color:#6c757d;\">for <a href=\"/profile/${it.entity.type}/${it.entity.id}\">${it.entity.name}</a> • ${new Date(it.when).toLocaleDateString()}</div>
+                  <div style=\"font-size:.7rem;color:#6c757d;\">for <a href=\"/profile/${it.entity.type}/${it.entity.id}\">${FT.esc(it.entity.name)}</a> • ${fmtDay(it.when)}</div>
                 </div>
               </div>`
             ); }).join('');
@@ -307,8 +261,8 @@
               `<div style=\"display:flex;gap:8px;align-items:center;opacity:.7;\">\
                 <span class=\"dot\" style=\"width:8px;height:8px;border-radius:999px;background:#adb5bd;\"></span>\
                 <div style=\"display:flex;flex-direction:column;\">\
-                  <div style=\"font-weight:600;font-size:.75rem;color:#495057;\">${c.type} \u2014 for <a href=\"${link}\">${name || (c.entityType)}</a></div>\
-                  <div style=\"font-size:.7rem;color:#868e96;\">${new Date(c.when).toLocaleDateString()}</div>\
+                  <div style=\"font-weight:600;font-size:.75rem;color:#495057;\">${c.type} \u2014 for <a href=\"${link}\">${FT.esc(name || c.entityType)}</a></div>\
+                  <div style=\"font-size:.7rem;color:#868e96;\">${fmtDay(c.when)}</div>\
                 </div>\
               </div>`
             ); }).join('')+`</div>`) : '';
@@ -333,8 +287,8 @@
               return `<div style=\"display:flex;gap:10px;align-items:center;\">
                         <span class=\"dot\" style=\"width:8px;height:8px;border-radius:999px;background:${colorMapJS[it.type]||'#adb5bd'};\"></span>
                         <div style=\"display:flex;flex-direction:column;\">
-                          <div style=\"font-weight:700;font-size:.85rem;color:#212529;\">${it.label} — <a href=\"/profile/${it.entity.type}/${it.entity.id}\">${it.entity.name}</a></div>
-                          <div style=\"font-size:.7rem;color:#6c757d;\">Event: ${new Date(it.when).toLocaleDateString()}</div>
+                          <div style=\"font-weight:700;font-size:.85rem;color:#212529;\">${it.label} — <a href=\"/profile/${it.entity.type}/${it.entity.id}\">${FT.esc(it.entity.name)}</a></div>
+                          <div style=\"font-size:.7rem;color:#6c757d;\">Event: ${fmtDay(it.when)}</div>
                         </div>
                       </div>`;
             }).join('') : '<div style="opacity:.6;font-size:.85rem;">Nothing past due. You\'re all caught up!</div>';
@@ -345,8 +299,8 @@
             const r = await fetch(`/alerts?anchor=${anchor}`);
             if(!r.ok){ console.warn('alerts fetch failed', r.status); return; }
             const data = await r.json(); alertsState = data;
-            selectedMonth.year = (data.month&&data.month.year) || (data.monthDue&&data.monthDue.year) || selectedMonth.year;
-            selectedMonth.monthIndex = (data.month&&data.month.monthIndex) || (data.monthDue&&data.monthDue.monthIndex) || selectedMonth.monthIndex;
+            selectedMonth.year = data.month?.year ?? data.monthDue?.year ?? selectedMonth.year;
+            selectedMonth.monthIndex = data.month?.monthIndex ?? data.monthDue?.monthIndex ?? selectedMonth.monthIndex;
             setMonthTitle();
             if(isShowCompleted()){ await loadCompletedWeek(); await loadCompletedMonth(); } else { completedMap = new Map(); }
             renderWeek(data.weekAlerts || data.week);
@@ -387,8 +341,8 @@
             <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px;">
               <span class="dot ${colorMapJS[item.type] ? ('type-' + item.type) : 'type-default'}" style="width:8px;height:8px;border-radius:999px;"></span>
               <div style="display:flex;flex-direction:column;">
-                <div style="font-weight:700;font-size:.85rem;color:#212529;">${item.label} — <a href="/profile/${item.entity.type}/${item.entity.id}">${item.entity.name}</a></div>
-                <div style="font-size:.7rem;color:#6c757d;">Alert: ${alertDate.toLocaleDateString(undefined,{ weekday:'short', month:'short', day:'numeric' })} • Event: ${new Date(item.when).toLocaleDateString()}</div>
+                <div style="font-weight:700;font-size:.85rem;color:#212529;">${item.label} — <a href="/profile/${item.entity.type}/${item.entity.id}">${FT.esc(item.entity.name)}</a></div>
+                <div style="font-size:.7rem;color:#6c757d;">Alert: ${alertDate.toLocaleDateString(undefined,{ weekday:'short', month:'short', day:'numeric' })} • Event: ${fmtDay(item.when)}</div>
               </div>
             </div>
             `)).join('') : '<div style="opacity:.6;font-size:.85rem;">No alerts</div>';
@@ -406,7 +360,7 @@
           html += Array(offset).fill(0).map(()=> `<div class="calendar-day empty" style="border:1px solid #f1f3f5;border-radius:8px;padding:10px;min-height:84px;background:#f8f9fa;opacity:.4;"></div>`).join('');
           html += days.map(function(d){
             const dots = (d.items||[]).slice(0,5).filter(it=> (new Set(activeTypes())).has(it.type)).map(it=> `<span style=\"width:6px;height:6px;border-radius:999px;background:${colorMapJS[it.type]||'#adb5bd'};\"></span>`).join('');
-            const key = ymd(month.year||today.getFullYear(), month.monthIndex||today.getMonth(), d.day);
+            const key = ymd(month.year??today.getFullYear(), month.monthIndex??today.getMonth(), d.day);
             const completedDots = isShowCompleted() ? ((completedMap.get(key)||[]).slice(0,5).map(()=> `<span style=\"width:6px;height:6px;border-radius:999px;background:#adb5bd;\"></span>`).join('')) : '';
             const isToday = isThisMonth && (d.day === today.getDate());
             return `<div class=\"calendar-day\" data-day=\"${d.day}\" style=\"cursor:pointer;border:1px solid ${isToday?'#0d6efd':'#f1f3f5'};border-radius:8px;padding:10px;min-height:84px;display:flex;flex-direction:column;gap:6px;\">

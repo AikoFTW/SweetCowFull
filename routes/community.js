@@ -5,6 +5,18 @@ const Community = require('../models/community');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const { isAuthenticated, isAdmin, loadUser } = require('../middleware/auth');
+const { inHerd, currentCalf, LIFECYCLE_KEYS } = require('../lib/herd');
+const cattleSettings = require('../lib/settings');
+const { History, track } = require('../lib/history');
+const { buildPregnancyInfo } = require('../lib/repro');
+
+// Sale / death details travel with backups
+const lifecycle = a => Object.fromEntries(LIFECYCLE_KEYS.filter(k => a[k] !== undefined && a[k] !== null).map(k => [k, a[k]]));
+// Team changes are listed in the history; they are changed back from the Members page
+const logOnly = (req, action, summary) => History.create({
+    community: req.communityId, user: req.user._id, userName: `${req.user.firstName} ${req.user.lastName}`,
+    action, summary, link: '/community/members', canUndo: false
+}).catch(e => console.error('History error:', e));
 
 // Apply middleware to all community routes
 router.use(loadUser);
@@ -57,27 +69,20 @@ router.get('/dashboard', isAdmin, async (req, res) => {
         const Settings = mongoose.model('Settings');
 
         const [cowCount, bullCount, calfCount] = await Promise.all([
-            Cow.countDocuments({ community: community._id }),
-            Bull.countDocuments({ community: community._id }),
-            Calf.countDocuments({ community: community._id })
+            Cow.countDocuments({ community: community._id, ...inHerd }),
+            Bull.countDocuments({ community: community._id, ...inHerd }),
+            Calf.countDocuments({ community: community._id, ...currentCalf })
         ]);
 
         // Calculate gender distribution for calves
         const [maleCalves, femaleCalves] = await Promise.all([
-            Calf.countDocuments({ community: community._id, gender: 'male', status: 'alive' }),
-            Calf.countDocuments({ community: community._id, gender: 'female', status: 'alive' })
+            Calf.countDocuments({ community: community._id, gender: 'male', ...currentCalf }),
+            Calf.countDocuments({ community: community._id, gender: 'female', ...currentCalf })
         ]);
 
         // Get settings for timing calculations
-        const settings = await Settings.findOne({ community: community._id }).lean() || {};
-        const gestationDays = settings.gestationDays || 283;
-        const postpartumDays = settings.postpartumInseminationStartDays || 45;
-        const inseminationIntervalDays = settings.inseminationIntervalDays || 21;
-        const femaleMaturityMonths = settings.femaleMaturityMonths || 24;
-        const maleMaturityMonths = settings.maleMaturityMonths || 24;
-        const femaleWeaningDays = settings.femaleWeaningDays || settings.weaningDays || 180;
-        const maleWeaningDays = settings.maleWeaningDays || settings.weaningDays || 180;
-        const calvingAlertDays = settings.calvingAlertBeforeDays || 14;
+        const settings = await cattleSettings.loadSettings(req, { community: community._id });
+        const calvingAlertDays = settings.calvingAlertBeforeDays;
 
         const now = new Date();
 
@@ -87,7 +92,7 @@ router.get('/dashboard', isAdmin, async (req, res) => {
         // Criteria: No confirmed pregnancy, and either:
         //   - No insemination attempts, OR
         //   - Last insemination was > inseminationIntervalDays ago and not confirmed
-        const allCows = await Cow.find({ community: community._id }).lean();
+        const allCows = await Cow.find({ community: community._id, ...inHerd }).lean();
         const allInseminations = await Insemination.find({ community: community._id }).lean();
         
         // Group inseminations by cowId
@@ -105,53 +110,26 @@ router.get('/dashboard', isAdmin, async (req, res) => {
             const cowIdStr = cow._id.toString();
             const insems = (insemByCow[cowIdStr] || []).sort((a, b) => new Date(b.date) - new Date(a.date));
             const lastInsem = insems[0];
-            const hasConfirmedPregnancy = insems.some(i => i.confirmedPregnant && !i.failed);
+            // Same calculation as the cow's own page, so both always agree
+            const repro = buildPregnancyInfo(cow, settings, insems);
             
-            // Check if cow is due for calving (has confirmed pregnancy)
-            if (hasConfirmedPregnancy) {
-                const confirmedInsem = insems.find(i => i.confirmedPregnant && !i.failed);
-                if (confirmedInsem) {
-                    const dueDate = new Date(confirmedInsem.date);
-                    dueDate.setDate(dueDate.getDate() + gestationDays);
-                    const daysUntilDue = Math.ceil((dueDate - now) / (1000 * 60 * 60 * 24));
-                    if (daysUntilDue <= calvingAlertDays && daysUntilDue >= -7) {
-                        cowsDueForCalving.push({
-                            ...cow,
-                            dueDate,
-                            daysUntilDue,
-                            reason: daysUntilDue < 0 ? 'Overdue' : daysUntilDue === 0 ? 'Due today' : `Due in ${daysUntilDue} days`
-                        });
-                    }
+            if (repro.status === 'Pregnant') {
+                const daysUntilDue = repro.daysUntilCalving;
+                if (daysUntilDue <= calvingAlertDays) {
+                    cowsDueForCalving.push({
+                        ...cow,
+                        dueDate: repro.estCalving,
+                        daysUntilDue,
+                        reason: daysUntilDue < 0 ? `Overdue by ${-daysUntilDue} days` : daysUntilDue === 0 ? 'Due today' : `Due in ${daysUntilDue} days`
+                    });
                 }
                 continue; // Pregnant cows don't need insemination
             }
             
-            // Check if cow needs insemination
-            let needsInsem = false;
-            let reason = '';
-            
-            if (!lastInsem) {
-                // No insemination history
-                if (cow.lastCalving) {
-                    const daysSinceCalving = Math.floor((now - new Date(cow.lastCalving)) / (1000 * 60 * 60 * 24));
-                    if (daysSinceCalving >= postpartumDays) {
-                        needsInsem = true;
-                        reason = `${daysSinceCalving} days since calving`;
-                    }
-                } else {
-                    needsInsem = true;
-                    reason = 'No insemination history';
-                }
-            } else {
-                const daysSinceLastInsem = Math.floor((now - new Date(lastInsem.date)) / (1000 * 60 * 60 * 24));
-                if (lastInsem.failed) {
-                    needsInsem = true;
-                    reason = 'Last attempt failed';
-                } else if (daysSinceLastInsem >= inseminationIntervalDays) {
-                    needsInsem = true;
-                    reason = `${daysSinceLastInsem} days since last attempt`;
-                }
-            }
+            const needsInsem = repro.canAddInseminationNow;
+            const reason = lastInsem && lastInsem.failed ? 'Last attempt failed'
+                : cow.lastCalving ? `${-repro.daysUntilLastCalving} days since calving`
+                : 'No insemination history';
             
             if (needsInsem) {
                 cowsNeedingInsemination.push({ ...cow, reason, lastInsemination: lastInsem });
@@ -159,11 +137,11 @@ router.get('/dashboard', isAdmin, async (req, res) => {
         }
 
         // 2. Calves ready for graduation (maturity)
-        const allCalves = await Calf.find({ 
-            community: community._id, 
-            status: 'alive',
-            graduated: { $ne: true }
-        }).lean();
+        const [allCalves, doneTasks] = await Promise.all([
+            Calf.find({ community: community._id, ...currentCalf }).lean(),
+            mongoose.model('Confirmation').find({ community: community._id, entityType: 'calf', type: 'weaning', undone: { $ne: true } }).select('entityId').lean()
+        ]);
+        const weaned = new Set(doneTasks.map(c => c.entityId.toString()));
         
         const calvesReadyForGraduation = [];
         const calvesReadyForWeaning = [];
@@ -171,11 +149,12 @@ router.get('/dashboard', isAdmin, async (req, res) => {
         for (const calf of allCalves) {
             if (!calf.birthDate || !calf.gender) continue;
             
-            const ageInDays = Math.floor((now - new Date(calf.birthDate)) / (1000 * 60 * 60 * 24));
-            const ageInMonths = Math.floor(ageInDays / 30);
+            const birth = new Date(calf.birthDate);
+            const ageInDays = Math.floor((now - birth) / (1000 * 60 * 60 * 24));
+            // Real calendar months (30-day months made calves look older than they are)
+            const ageInMonths = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth() - (now.getDate() < birth.getDate() ? 1 : 0);
             
-            // Check graduation readiness
-            const maturityThreshold = calf.gender === 'female' ? femaleMaturityMonths : maleMaturityMonths;
+            const maturityThreshold = calf.gender === 'female' ? settings.femaleMaturityMonths : settings.maleMaturityMonths;
             if (ageInMonths >= maturityThreshold) {
                 calvesReadyForGraduation.push({
                     ...calf,
@@ -184,9 +163,9 @@ router.get('/dashboard', isAdmin, async (req, res) => {
                 });
             }
             
-            // Check weaning readiness
-            const weaningThreshold = calf.gender === 'female' ? femaleWeaningDays : maleWeaningDays;
-            if (ageInDays >= weaningThreshold && ageInMonths < maturityThreshold) {
+            // Weaning: old enough and not confirmed as done yet
+            const weaningThreshold = calf.gender === 'female' ? settings.femaleWeaningDays : settings.maleWeaningDays;
+            if (ageInDays >= weaningThreshold && ageInMonths < maturityThreshold && !weaned.has(calf._id.toString())) {
                 calvesReadyForWeaning.push({
                     ...calf,
                     ageInDays,
@@ -419,6 +398,7 @@ router.post('/members/create', isAdmin, async (req, res) => {
 
         await user.save();
 
+        await logOnly(req, 'member.add', `Added ${user.firstName} ${user.lastName} to the team`);
         res.redirect(`/community/members?success=Member added successfully`);
 
     } catch (error) {
@@ -467,6 +447,7 @@ router.post('/members/:userId/update-role', isAdmin, async (req, res) => {
         membership.role = communityRole;
         await user.save();
 
+        await logOnly(req, 'member.role', `Changed the role of ${user.firstName} ${user.lastName} to ${communityRole}`);
         res.redirect('/community/members?success=Role updated successfully');
 
     } catch (error) {
@@ -502,6 +483,7 @@ router.post('/members/:userId/remove', isAdmin, async (req, res) => {
         );
         await user.save();
 
+        await logOnly(req, 'member.remove', `Removed ${user.firstName} ${user.lastName} from the team`);
         res.redirect('/community/members?success=Member removed successfully');
 
     } catch (error) {
@@ -529,9 +511,21 @@ router.get('/settings', isAdmin, async (req, res) => {
             });
         }
 
+        const farmDoc = await mongoose.model('Settings').findOne({ community: community._id }).lean();
+        const farmValues = cattleSettings.farmValues(farmDoc);
+        // This page used to save its cattle numbers where nothing read them. Point out any that differ from what is really used.
+        const inUse = cattleSettings.resolve(farmDoc);
+        const old = community.cattleSettings || {};
+        const oldDefaults = k => { const p = Community.schema.path(`cattleSettings.${k}`); return p ? p.defaultValue : undefined; };
+        const neverApplied = cattleSettings.FIELDS.filter(x => old[x.key] != null && old[x.key] !== oldDefaults(x.key) && old[x.key] !== inUse[x.key])
+            .map(x => ({ label: x.label, saved: old[x.key], used: inUse[x.key] }));
+
         res.render('community/settings', {
             title: `${community.name} - Settings`,
             community,
+            fields: cattleSettings.FIELDS,
+            farmValues,
+            neverApplied,
             success: req.query.success || null,
             error: req.query.error || null
         });
@@ -564,6 +558,7 @@ router.post('/settings', isAdmin, async (req, res) => {
                 error: { status: 404 }
             });
         }
+        const t = await track(req, [[Community, { _id: community._id }]]);
 
         const {
             name, description, contactPhone, contactEmail,
@@ -597,6 +592,7 @@ router.post('/settings', isAdmin, async (req, res) => {
 
         await community.save();
 
+        await t.save('settings.farm', 'Changed the farm information', { link: '/community/settings', community: community._id });
         res.redirect('/community/settings?success=Settings updated successfully');
 
     } catch (error) {
@@ -613,48 +609,19 @@ router.post('/settings/cattle', isAdmin, async (req, res) => {
         if (!req.communityId) {
             return res.redirect('/select-community');
         }
+        const { set, unset, errors } = cattleSettings.parse(req.body);
+        if (errors.length) return res.redirect('/community/settings?error=' + encodeURIComponent(errors.join(' ')) + '#cattle');
 
-        const community = await Community.findById(req.communityId);
-
-        if (!community) {
-            return res.status(404).render('error', {
-                title: 'Not Found',
-                message: 'Community not found.',
-                error: { status: 404 }
-            });
-        }
-
-        const {
-            gestationDays, dryOffAfterSuccessfulInsemDays, changeFeedAfterSuccessfulInsemDays,
-            postpartumInseminationStartDays, inseminationIntervalDays,
-            calvingAlertBeforeDays, dryOffAlertBeforeDays, changeFeedAlertBeforeDays,
-            pregnancyCheckAlertBeforeDays, inseminationAlertBeforeDays,
-            graduationAlertBeforeDays, weaningAlertBeforeDays,
-            femaleWeaningDays, maleWeaningDays,
-            femaleMaturityMonths, maleMaturityMonths
-        } = req.body;
-
-        // Update cattle settings
-        community.cattleSettings = {
-            gestationDays: parseInt(gestationDays) || 283,
-            dryOffAfterSuccessfulInsemDays: parseInt(dryOffAfterSuccessfulInsemDays) || 220,
-            changeFeedAfterSuccessfulInsemDays: parseInt(changeFeedAfterSuccessfulInsemDays) || 210,
-            postpartumInseminationStartDays: parseInt(postpartumInseminationStartDays) || 45,
-            inseminationIntervalDays: parseInt(inseminationIntervalDays) || 21,
-            calvingAlertBeforeDays: parseInt(calvingAlertBeforeDays) || 7,
-            dryOffAlertBeforeDays: parseInt(dryOffAlertBeforeDays) || 7,
-            changeFeedAlertBeforeDays: parseInt(changeFeedAlertBeforeDays) || 7,
-            pregnancyCheckAlertBeforeDays: parseInt(pregnancyCheckAlertBeforeDays) || 7,
-            inseminationAlertBeforeDays: parseInt(inseminationAlertBeforeDays) || 7,
-            graduationAlertBeforeDays: parseInt(graduationAlertBeforeDays) || 30,
-            weaningAlertBeforeDays: parseInt(weaningAlertBeforeDays) || 7,
-            femaleWeaningDays: parseInt(femaleWeaningDays) || 60,
-            maleWeaningDays: parseInt(maleWeaningDays) || 60,
-            femaleMaturityMonths: parseInt(femaleMaturityMonths) || 24,
-            maleMaturityMonths: parseInt(maleMaturityMonths) || 24
-        };
-
-        await community.save();
+        // Saved where the alerts and dates read them. A blank box goes back to the default.
+        const Settings = mongoose.model('Settings');
+        const farm = { community: req.communityId };
+        const t = await track(req, [[Settings, farm]]);
+        const doc = await Settings.findOne(farm) || new Settings(farm);
+        for (const [k, v] of Object.entries(set)) doc[k] = v;
+        for (const k of unset) doc[k] = undefined;
+        if (unset.includes('femaleWeaningDays') || unset.includes('maleWeaningDays')) doc.weaningDays = undefined; // old shared value
+        await doc.save();
+        await t.save('settings.cattle', 'Changed the farm cattle settings', { link: '/community/settings#cattle' });
 
         res.redirect('/community/settings?success=Cattle settings updated successfully');
 
@@ -824,6 +791,7 @@ router.get('/export/:type', isAdmin, async (req, res) => {
                 sireBullNumber: c.sireBullNumber,
                 sireBullName: c.sireBullName,
                 sireBullBreed: c.sireBullBreed,
+                ...lifecycle(c),
                 inseminations: insemByCow[c._id.toString()] || [],
                 history: auditByCow[c._id.toString()] || [],
                 confirmations: confirmByCow[c._id.toString()] || []
@@ -863,6 +831,7 @@ router.get('/export/:type', isAdmin, async (req, res) => {
                 sireBullName: b.sireBullName,
                 sireBullBreed: b.sireBullBreed,
                 isInsemination: b.isInsemination,
+                ...lifecycle(b),
                 confirmations: confirmByBull[b._id.toString()] || []
             }));
         }
@@ -903,6 +872,7 @@ router.get('/export/:type', isAdmin, async (req, res) => {
                 graduated: c.graduated,
                 graduatedAt: c.graduatedAt,
                 adultType: c.adultType,
+                ...lifecycle(c),
                 confirmations: confirmByCalf[c._id.toString()] || []
             }));
         }
@@ -1087,6 +1057,7 @@ router.post('/import/execute', isAdmin, async (req, res) => {
         const Confirmation = mongoose.model('Confirmation');
         const Settings = mongoose.model('Settings');
 
+        const t = await track(req, [Settings, Cow, Bull, Calf, Insemination, Audit, Confirmation].map(M => [M, { community: communityId }]));
         const results = {
             settings: false,
             cows: { created: 0, updated: 0, skipped: 0 },
@@ -1097,7 +1068,7 @@ router.post('/import/execute', isAdmin, async (req, res) => {
         // Import settings
         if (importData.settings) {
             // Remove _id and __v to avoid trying to update immutable fields
-            const { _id, __v, ...settingsData } = importData.settings;
+            const { _id, __v, community: _c, ...settingsData } = importData.settings;
             await Settings.findOneAndUpdate(
                 { community: communityId },
                 { ...settingsData, community: communityId },
@@ -1157,7 +1128,8 @@ router.post('/import/execute', isAdmin, async (req, res) => {
                             motherCowBreed: cow.motherCowBreed,
                             sireBullNumber: cow.sireBullNumber,
                             sireBullName: cow.sireBullName,
-                            sireBullBreed: cow.sireBullBreed
+                            sireBullBreed: cow.sireBullBreed,
+                            ...lifecycle(cow)
                         });
 
                         // Replace inseminations if included (handle both _inseminations and inseminations)
@@ -1233,7 +1205,8 @@ router.post('/import/execute', isAdmin, async (req, res) => {
                         motherCowBreed: cow.motherCowBreed,
                         sireBullNumber: cow.sireBullNumber,
                         sireBullName: cow.sireBullName,
-                        sireBullBreed: cow.sireBullBreed
+                        sireBullBreed: cow.sireBullBreed,
+                        ...lifecycle(cow)
                     });
 
                     // Create inseminations (handle both _inseminations and inseminations)
@@ -1322,7 +1295,8 @@ router.post('/import/execute', isAdmin, async (req, res) => {
                             sireBullNumber: bull.sireBullNumber,
                             sireBullName: bull.sireBullName,
                             sireBullBreed: bull.sireBullBreed,
-                            isInsemination: bull.isInsemination
+                            isInsemination: bull.isInsemination,
+                            ...lifecycle(bull)
                         });
 
                         // Replace confirmations if included (handle both _confirmations and confirmations)
@@ -1361,7 +1335,8 @@ router.post('/import/execute', isAdmin, async (req, res) => {
                         sireBullNumber: bull.sireBullNumber,
                         sireBullName: bull.sireBullName,
                         sireBullBreed: bull.sireBullBreed,
-                        isInsemination: bull.isInsemination
+                        isInsemination: bull.isInsemination,
+                        ...lifecycle(bull)
                     });
 
                     // Create confirmations (handle both _confirmations and confirmations)
@@ -1417,7 +1392,8 @@ router.post('/import/execute', isAdmin, async (req, res) => {
                             sireBullBreed: calf.sireBullBreed,
                             graduated: calf.graduated,
                             graduatedAt: calf.graduatedAt ? new Date(calf.graduatedAt) : undefined,
-                            adultType: calf.adultType
+                            adultType: calf.adultType,
+                            ...lifecycle(calf)
                         });
 
                         // Replace confirmations if included (handle both _confirmations and confirmations)
@@ -1459,7 +1435,8 @@ router.post('/import/execute', isAdmin, async (req, res) => {
                         sireBullBreed: calf.sireBullBreed,
                         graduated: calf.graduated,
                         graduatedAt: calf.graduatedAt ? new Date(calf.graduatedAt) : undefined,
-                        adultType: calf.adultType
+                        adultType: calf.adultType,
+                        ...lifecycle(calf)
                     });
 
                     // Create confirmations (handle both _confirmations and confirmations)
@@ -1484,6 +1461,7 @@ router.post('/import/execute', isAdmin, async (req, res) => {
             }
         }
 
+        await t.save('import', 'Imported a backup file', { link: '/community/data' });
         res.json({ success: true, results });
 
     } catch (error) {

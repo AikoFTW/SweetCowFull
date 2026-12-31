@@ -128,7 +128,7 @@
                             <button type="submit" class="community-item" style="width: 100%; text-align: left; border: 1px solid #e5eef0;">
                                 <div class="community-info">
                                     <h3><%= m.community.name %></h3>
-                                    <span>Joined <%= new Date(m.joinedAt).toLocaleDateString() %></span>
+                                    <span>Joined <%= fmtDay(m.joinedAt) %></span>
                                 </div>
                                 <span class="badge <%= m.role === 'Admin' ? 'badge-admin' : 'badge-member' %>">
                                     <%= m.role %>

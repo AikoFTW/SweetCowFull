@@ -9,33 +9,6 @@
 <body>
     <%- include('partials/header') %>
 
-    <nav class="sidebar" id="sidebar">
-        <div class="brand" style="display: flex; align-items: center;">
-            <button class="close-sidebar" aria-label="Close navigation" style="background: transparent; border: none; cursor: pointer; margin-right: 10px; position: relative;">
-                <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-                <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(-45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-            </button>
-            <img src="/images/icons/logo.png" alt="Ferma Tech Logo">
-            <h1>Ferma Tech</h1>
-        </div>
-        <ul class="nav">
-            <li><a href="/">Home</a></li>
-            <li><a href="/community/dashboard">Farm Stats</a></li>
-            <li><a href="/cattle-viewer" class="active">Cattle Viewer</a></li>
-            <li><a href="/cattle-registry">Cattle Registry</a></li>
-            <li><a href="/community/members">Members</a></li>
-            <li><a href="/community/settings">Farm Settings</a></li>
-            <li><a href="/community/data">Import/Export</a></li>
-            <% if (typeof user !== 'undefined' && user && user.role === 'SuperAdmin') { %>
-            <li><a href="/admin">Super Admin</a></li>
-            <% } %>
-        </ul>
-        <footer>
-            <span class="tag" style="font-size: 1rem; padding: 10px 14px;">
-                <span class="dot" style="width: 12px; height: 12px;"></span> <% if (typeof user !== 'undefined' && user) { %><%= user.firstName %><% } else { %>Online<% } %>
-            </span>
-        </footer>
-    </nav>
 
         <main class="content">
                 <h1>Cattle Viewer</h1>
@@ -65,7 +38,7 @@
                                 <div class="info">
                                     <div class="name"><%= cow.cowName || 'Unnamed Cow' %></div>
                                     <div class="meta">#<%= cow.cowNumber || 'N/A' %> • <%= cow.race || 'Breed N/A' %></div>
-                                    <% if (cow.dob) { %><div class="sub">DOB: <%= new Date(cow.dob).toLocaleDateString() %></div><% } %>
+                                    <% if (cow.dob) { %><div class="sub">DOB: <%= fmtDay(cow.dob) %></div><% } %>
                                 </div>
                                                 <div class="actions" style="display:none;"></div>
                             </div>
@@ -97,7 +70,7 @@
                                 <div class="info">
                                     <div class="name"><%= bull.bullName || 'Unnamed Bull' %></div>
                                     <div class="meta">#<%= bull.bullNumber || 'N/A' %> • <%= bull.race || 'Breed N/A' %></div>
-                                    <% if (bull.dob) { %><div class="sub">DOB: <%= new Date(bull.dob).toLocaleDateString() %></div><% } %>
+                                    <% if (bull.dob) { %><div class="sub">DOB: <%= fmtDay(bull.dob) %></div><% } %>
                                 </div>
                                 <div class="actions" style="display:none;"></div>
                             </div>
@@ -150,7 +123,7 @@
                                 <div class="info">
                                     <div class="name"><%= calf.calfName || 'Unnamed Calf' %></div>
                                     <div class="meta"><%= calf.calfBreed || 'Breed N/A' %> • <%= (calf.gender || '—').toUpperCase() %></div>
-                                    <% if (calf.birthDate) { %><div class="sub">DOB: <%= new Date(calf.birthDate).toLocaleDateString() %></div><% } %>
+                                    <% if (calf.birthDate) { %><div class="sub">DOB: <%= fmtDay(calf.birthDate) %></div><% } %>
                                 </div>
                                 <div class="actions" style="display:none;"></div>
                             </div>
@@ -195,7 +168,7 @@
 
         <%- include('partials/footer') %>
 
-        <script id="settings-json" type="application/json"><%- JSON.stringify(settings || {}) %></script>
+        <script id="settings-json" type="application/json"><%- json(settings || {}) %></script>
 
         <script>
                 // Expose settings for simple client-side scheduling math
@@ -210,25 +183,9 @@
                     if (el) el.scrollIntoView({ behavior:'smooth', block:'start' });
                 }
 
-        const sidebar = document.getElementById('sidebar');
-        const hamburger = document.querySelector('.hamburger');
-        const closeSidebar = document.querySelectorAll('.close-sidebar');
 
-        hamburger.addEventListener('click', () => {
-            sidebar.classList.toggle('open');
-        });
 
-        closeSidebar.forEach(button => {
-            button.addEventListener('click', () => {
-                sidebar.classList.remove('open');
-            });
-        });
 
-        document.addEventListener('click', (e) => {
-            if (!sidebar.contains(e.target) && !hamburger.contains(e.target)) {
-                sidebar.classList.remove('open');
-            }
-        });
 
                 // Reuse registry modal by navigating back with query, or implement a simple fetch for edit
                         function openEditFromCard(type, id){
@@ -249,7 +206,7 @@
                                         if (data.error) throw new Error(data.error);
                                         const { cow, pregnancyStatus, conceptionDate, estimatedCalving, gestationDays, latestInsemination } = data;
                                         const modal = ensureProfileModal();
-                                        const fmt = d => d ? new Date(d).toLocaleDateString() : 'N/A';
+                                        const fmt = d => d ? fmtDay(d) : 'N/A';
                                         let pregBlock = '';
                                         if (pregnancyStatus === 'pregnant') {
                                             pregBlock = `<div class="row"><label>Pregnancy:</label><span>Pregnant</span></div>
@@ -329,7 +286,7 @@
                                 for (let i=0;i<3;i++){
                                     cycles.push(addMonths(start, intervalMonths * i));
                                 }
-                                const fmt = (d)=> d.toLocaleDateString();
+                                const fmt = fmtDay;
                                 html += `<div style="margin-top:6px;">
                                     <div>Last Calving: <strong>${fmt(lc)}</strong></div>
                                     <div>Postpartum start: <strong>${fmt(start)}</strong></div>

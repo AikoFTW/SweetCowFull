@@ -21,30 +21,10 @@
 </head>
 <body>
   <%- include('partials/header') %>
-  <nav class="sidebar" id="sidebar">
-    <div class="brand" style="display:flex; align-items:center;">
-      <button class="close-sidebar" aria-label="Close navigation" style="background:transparent;border:none;cursor:pointer;margin-right:10px;position:relative;">
-        <span style="display:block;width:20px;height:2px;background:#000;transform:rotate(45deg);position:absolute;top:50%;left:50%;transform-origin:center;margin:-1px 0 0 -10px;"></span>
-        <span style="display:block;width:20px;height:2px;background:#000;transform:rotate(-45deg);position:absolute;top:50%;left:50%;transform-origin:center;margin:-1px 0 0 -10px;"></span>
-      </button>
-      <img src="/images/icons/logo.png" alt="Logo"><h1>Ferma Tech</h1>
-    </div>
-    <ul class="nav">
-      <li><a href="/">Home</a></li>
-      <li><a href="/community/dashboard">Farm Stats</a></li>
-      <li><a href="/cattle-viewer" class="active">Cattle Viewer</a></li>
-      <li><a href="/cattle-registry">Cattle Registry</a></li>
-      <li><a href="/community/members">Members</a></li>
-      <li><a href="/community/settings">Farm Settings</a></li>
-      <li><a href="/community/data">Import/Export</a></li>
-      <% if (typeof user !== 'undefined' && user && user.role === 'SuperAdmin') { %>
-      <li><a href="/admin">Super Admin</a></li>
-      <% } %>
-    </ul>
-  </nav>
   <main class="content">
     <a href="javascript:history.back()" class="btn muted" style="text-decoration:none;display:inline-block;padding:6px 10px;">← Back</a>
     <h1 style="margin-top:10px;">Calf Profile</h1>
+    <%- include('partials/animal-status', { animal: calf, type: 'calf' }) %>
     <div id="profile-nav" style="display:flex;gap:10px;margin:6px 0 14px;align-items:center;">
       <button type="button" id="prevProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Prev</button>
       <button type="button" id="nextProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Next</button>
@@ -84,7 +64,7 @@
           <div id="view-kv" class="kv">
         <label>Name:</label><span id="v-calfName"><%= calf.calfName || 'N/A' %></span>
         <label>Breed:</label><span id="v-calfBreed"><%= calf.calfBreed || 'N/A' %></span>
-        <label>DOB:</label><span id="v-birthDate"><%= calf.birthDate ? new Date(calf.birthDate).toLocaleDateString() : 'N/A' %>
+        <label>DOB:</label><span id="v-birthDate"><%= calf.birthDate ? fmtDay(calf.birthDate) : 'N/A' %>
           <% if (gradInfo && typeof gradInfo.daysLeft === 'number') { %>
             (<%= gradInfo.daysLeft > 0 ? gradInfo.daysLeft + ' days until graduation' : 'Ready to graduate' %>)
           <% } %>
@@ -101,7 +81,7 @@
           <option value="male" <%= calf.gender==='male' ? 'selected' : '' %>>Male</option>
           <option value="female" <%= calf.gender==='female' ? 'selected' : '' %>>Female</option>
         </select>
-        <label>Notes:</label><input name="notes" value="<%- (calf.notes || '').replace(/"/g,'&quot;') %>">
+        <label>Notes:</label><input name="notes" value="<%= calf.notes || '' %>">
         <input type="hidden" name="type" value="calf">
         <input type="hidden" name="id" value="<%= calf._id %>">
           </form>
@@ -195,7 +175,7 @@
   </main>
   <div id="toast" style="position:fixed;bottom:16px;left:16px;display:none;"></div>
   <script>
-    function toast(msg){const t=document.getElementById('toast');const i=document.createElement('div');i.textContent=msg;i.style.cssText='background:#111;color:#fff;padding:10px 14px;margin-top:8px;border-radius:10px;min-width:200px;';t.appendChild(i);t.style.display='block';setTimeout(()=>{i.remove();if(!t.children.length)t.style.display='none';},1600);}    
+    function toast(msg){ FT.toast(msg,{type:/fail/i.test(msg)?'error':'info'}); }
   const eb=document.getElementById('editBtn'); const sb=document.getElementById('saveBtn'); const cb=document.getElementById('cancelBtn'); const kv=document.getElementById('view-kv'); const form=document.getElementById('edit-form');
   const changePhotoBtn=document.getElementById('changePhotoBtn'); const pfpInput=document.getElementById('pfpInput'); const avatar=document.getElementById('avatar');
     eb.addEventListener('click',()=>{kv.style.display='none';form.style.display='grid';eb.style.display='none';sb.style.display='inline-block';cb.style.display='inline-block';});
@@ -205,7 +185,7 @@
       try { const r=await fetch('/edit-cattle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,type,updates:data})}); if(!r.ok){ throw new Error(await r.text() || 'Save failed'); } const u=await r.json();
         document.getElementById('v-calfName').textContent=u.calfName||'N/A';
         document.getElementById('v-calfBreed').textContent=u.calfBreed||'N/A';
-        document.getElementById('v-birthDate').textContent=u.birthDate? new Date(u.birthDate).toLocaleDateString():'N/A';
+        document.getElementById('v-birthDate').textContent=u.birthDate? fmtDay(u.birthDate):'N/A';
         document.getElementById('v-gender').textContent=u.gender||'N/A';
         document.getElementById('v-notes').textContent=u.notes||'—';
         cb.click(); toast('Saved');
@@ -227,6 +207,7 @@
     (function(){
       const btn=document.getElementById('graduateBtn'); if(!btn) return;
       btn.addEventListener('click', async ()=>{
+        if(!(await FT.confirm('A <%= calf.gender==='female' ? 'cow' : 'bull' %> record will be created from this calf. You can undo this.',{title:'Graduate this calf?',ok:'Graduate'}))) return;
         btn.disabled=true;
         try{
           const forced = btn.getAttribute('data-force')==='1';
@@ -235,7 +216,7 @@
           const data=await r.json();
           toast('Calf graduated');
           // Update UI: mark DOB note as graduated
-          const vBirth=document.getElementById('v-birthDate'); if(vBirth){ vBirth.innerHTML = `<%= calf.birthDate ? new Date(calf.birthDate).toLocaleDateString() : 'N/A' %> (Graduated)`; }
+          const vBirth=document.getElementById('v-birthDate'); if(vBirth){ vBirth.innerHTML = `<%= calf.birthDate ? fmtDay(calf.birthDate) : 'N/A' %> (Graduated)`; }
           btn.remove();
         }catch(e){ toast('Graduation failed: '+e.message); btn.disabled=false; }
       });
@@ -343,7 +324,7 @@
         if(selfNode && n._id===selfNode._id){ el.style.borderColor='#0d6efd'; el.style.boxShadow='0 6px 16px rgba(13,110,253,.15)'; }
         if(n.type==='bull' && n.isInsemination){ const ai=document.createElement('div'); ai.textContent='AI'; ai.style.cssText='position:absolute;right:12px;top:-10px;background:#6f42c1;color:#fff;padding:2px 6px;border-radius:999px;font-size:.55rem;letter-spacing:.5px;opacity:.95;box-shadow:0 2px 4px rgba(0,0,0,.25);pointer-events:none;'; el.appendChild(ai); }
         const rel=relationMap[n._id]; if(rel){ const b=document.createElement('div'); b.textContent=rel; b.style.cssText='position:absolute;left:12px;top:-10px;background:#212529;color:#fff;padding:2px 8px;border-radius:999px;font-size:.55rem;letter-spacing:.5px;opacity:.9;box-shadow:0 2px 4px rgba(0,0,0,.25);pointer-events:none;'; el.appendChild(b);}        
-        const tip=document.createElement('div'); tip.style.cssText='position:absolute;pointer-events:none;background:#212529;color:#fff;padding:6px 8px;border-radius:6px;font-size:.65rem;line-height:1.2;opacity:0;transform:translate(-50%,-8px);transition:opacity .15s;z-index:1000;'; tip.innerHTML=`<strong>${n.label}</strong><br>${n.type}${n.number?('<br>#'+n.number):''}${n.race?('<br>'+n.race):''}${n.dob?('<br>DOB: '+new Date(n.dob).toLocaleDateString()):''}`; stage.appendChild(tip); el.addEventListener('mouseenter',()=>{ const r=el.getBoundingClientRect(); const cR=container.getBoundingClientRect(); const lx=((r.left-cR.left - tx)/scale + (r.width/2)/scale); const ly=((r.top-cR.top - ty)/scale - 4/scale); tip.style.left=lx+'px'; tip.style.top=ly+'px'; tip.style.opacity='1'; el.style.boxShadow='0 8px 18px rgba(0,0,0,.12)'; el.style.transform='translateY(-2px)'; }); el.addEventListener('mouseleave',()=>{ tip.style.opacity='0'; el.style.boxShadow='0 3px 8px rgba(0,0,0,.04)'; el.style.transform='none'; }); stage.appendChild(el); elemFor[String(n._id)]=el; enableDrag(el); }
+        const tip=document.createElement('div'); tip.style.cssText='position:absolute;pointer-events:none;background:#212529;color:#fff;padding:6px 8px;border-radius:6px;font-size:.65rem;line-height:1.2;opacity:0;transform:translate(-50%,-8px);transition:opacity .15s;z-index:1000;'; tip.innerHTML=`<strong>${n.label}</strong><br>${n.type}${n.number?('<br>#'+n.number):''}${n.race?('<br>'+n.race):''}${n.dob?('<br>DOB: '+fmtDay(n.dob)):''}`; stage.appendChild(tip); el.addEventListener('mouseenter',()=>{ const r=el.getBoundingClientRect(); const cR=container.getBoundingClientRect(); const lx=((r.left-cR.left - tx)/scale + (r.width/2)/scale); const ly=((r.top-cR.top - ty)/scale - 4/scale); tip.style.left=lx+'px'; tip.style.top=ly+'px'; tip.style.opacity='1'; el.style.boxShadow='0 8px 18px rgba(0,0,0,.12)'; el.style.transform='translateY(-2px)'; }); el.addEventListener('mouseleave',()=>{ tip.style.opacity='0'; el.style.boxShadow='0 3px 8px rgba(0,0,0,.04)'; el.style.transform='none'; }); stage.appendChild(el); elemFor[String(n._id)]=el; enableDrag(el); }
       function centerX(x){ return x - size.w/2; } function centerY(y){ return y - size.h/2; }
       function placeRow(nodes,y){ if(!nodes.length) return; const span=nodes.length+1; nodes.forEach((n,i)=>{ const x=(W/span)*(i+1); createNode(n, centerX(x), centerY(y)); }); }
       // Dynamic layout across computed levels
@@ -393,7 +374,7 @@
       const prevBtn=document.getElementById('prevProfile');
       const nextBtn=document.getElementById('nextProfile');
       const registryBtn=document.getElementById('goRegistry');
-      registryBtn.onclick=()=>{ window.location.href=`/cattle-registry?focus=calf:<%= calf._id %>&openInfo=true`; };
+      registryBtn.onclick=()=>{ window.location.href=`/cattle-registry?focus=calf:<%= calf._id %>&openInfo=true<%= (isInHerd(calf) && !calf.graduated && !['died','miscarriage'].includes(calf.status)) ? '' : '&show=all' %>`; };
       fetch('/profile/nav/calf/<%= calf._id %>')
         .then(r=>r.json())
         .then(nav=>{
@@ -428,7 +409,7 @@
             modal.addEventListener('click',(e)=>{ if(e.target===modal){ modal.remove(); modal=null; } });
             return modal;
           }
-          function fmt(d){ try{ return new Date(d).toLocaleDateString(); }catch(_){ return 'N/A'; } }
+          function fmt(d){ try{ return fmtDay(d); }catch(_){ return 'N/A'; } }
           function cap(s){ return (s||'').charAt(0).toUpperCase()+(s||'').slice(1); }
           btn.addEventListener('click', async ()=>{
             build(); const list=document.getElementById('calfHistList'); list.innerHTML='<div style="opacity:.6;font-size:.8rem;">Loading...</div>';
@@ -472,8 +453,8 @@
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
           const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;';
-          const eventStr = it.when? new Date(it.when).toLocaleDateString():'';
-          const alertStr = it.alertDate? new Date(it.alertDate).toLocaleDateString():'';
+          const eventStr = it.when? fmtDay(it.when):'';
+          const alertStr = it.alertDate? fmtDay(it.alertDate):'';
           sub.textContent = mode==='upcoming' ? `Event: ${eventStr}` : `Alert: ${alertStr}${eventStr? ' • Event: '+eventStr:''}`;
           text.appendChild(title); text.appendChild(sub);
           left.appendChild(dot); left.appendChild(text);
@@ -546,8 +527,8 @@
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
           const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;';
-          const whenStr=new Date(it.when).toLocaleDateString();
-          const alertStr=it.alertDate? new Date(it.alertDate).toLocaleDateString() : '';
+          const whenStr=fmtDay(it.when);
+          const alertStr=it.alertDate? fmtDay(it.alertDate) : '';
           sub.textContent = (it.hadAlert && alertStr ? `Alert was ${alertStr} • Event: ${whenStr}` : `Event: ${whenStr}`);
           text.appendChild(title); text.appendChild(sub);
           left.appendChild(dot); left.appendChild(text);
@@ -555,7 +536,7 @@
           const btn=document.createElement('button'); btn.className='btn primary'; btn.type='button'; btn.style.padding='6px 10px'; btn.textContent='Confirm Done';
           btn.onclick= async ()=>{
             try{
-              if(!window.confirm('Mark this task as done?')) return;
+              if(!(await FT.confirm(it.label+' for this calf is done.',{title:'Mark as done?',ok:'Mark done'}))) return;
               const payload={ entityType, entityId, type: it.type, when: it.when, alertOn: it.alertDate };
               const r=await fetch('/confirmation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
               if(!r.ok){ throw new Error(await r.text()||'confirm failed'); }
@@ -580,7 +561,7 @@
             '<table style="width:100%;border-collapse:collapse;font-size:.72rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Type</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Event Date</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Note</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Status</th><th></th></tr></thead><tbody>'+ 
             (Array.isArray(list)? list: []).map(c=>{
               const dt=new Date(c.createdAt||c.updatedAt||Date.now()).toLocaleString();
-              const when=new Date(c.when).toLocaleDateString();
+              const when=fmtDay(c.when);
               const undone=!!c.undone; const btn = undone? '' : '<button class="btn muted undoBtn" data-id="'+c._id+'" style="padding:4px 8px;background:#dc3545;">Undo</button>';
               const status = undone? '<span style="font-size:.7rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>' : '<span style="font-size:.7rem;color:#198754;background:#d1e7dd;border:1px solid #badbcc;border-radius:999px;padding:2px 6px;">Confirmed</span>';
               return '<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+dt+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+c.type+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+when+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+(c.note||'')+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+status+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+btn+'</td></tr>';
@@ -591,7 +572,7 @@
           box.querySelectorAll('.undoBtn').forEach(btn=>{
             btn.addEventListener('click', async ()=>{
               try{
-                const id=btn.getAttribute('data-id'); if(!window.confirm('Undo this confirmation?')) return;
+                const id=btn.getAttribute('data-id'); if(!(await FT.confirm('The task will be open again.',{title:'Undo this confirmation?',ok:'Undo'}))) return;
                 const rr=await fetch('/confirmation/'+id+'/undo',{method:'POST'});
                 if(!rr.ok){ toast('Undo failed'); return; }
                 toast('Undone');

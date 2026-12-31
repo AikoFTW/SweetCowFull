@@ -29,30 +29,10 @@
 </head>
 <body>
   <%- include('partials/header') %>
-  <nav class="sidebar" id="sidebar">
-    <div class="brand" style="display:flex; align-items:center;">
-      <button class="close-sidebar" aria-label="Close navigation" style="background:transparent;border:none;cursor:pointer;margin-right:10px;position:relative;">
-        <span style="display:block;width:20px;height:2px;background:#000;transform:rotate(45deg);position:absolute;top:50%;left:50%;transform-origin:center;margin:-1px 0 0 -10px;"></span>
-        <span style="display:block;width:20px;height:2px;background:#000;transform:rotate(-45deg);position:absolute;top:50%;left:50%;transform-origin:center;margin:-1px 0 0 -10px;"></span>
-      </button>
-      <img src="/images/icons/logo.png" alt="Logo"><h1>Ferma Tech</h1>
-    </div>
-    <ul class="nav">
-      <li><a href="/">Home</a></li>
-      <li><a href="/community/dashboard">Farm Stats</a></li>
-      <li><a href="/cattle-viewer" class="active">Cattle Viewer</a></li>
-      <li><a href="/cattle-registry">Cattle Registry</a></li>
-      <li><a href="/community/members">Members</a></li>
-      <li><a href="/community/settings">Farm Settings</a></li>
-      <li><a href="/community/data">Import/Export</a></li>
-      <% if (typeof user !== 'undefined' && user && user.role === 'SuperAdmin') { %>
-      <li><a href="/admin">Super Admin</a></li>
-      <% } %>
-    </ul>
-  </nav>
   <main class="content">
     <a href="javascript:history.back()" class="btn muted" style="text-decoration:none;display:inline-block;padding:6px 10px;">← Back</a>
     <h1 style="margin-top:10px;">Cow Profile</h1>
+    <%- include('partials/animal-status', { animal: cow, type: 'cow' }) %>
     <div id="profile-nav" style="display:flex;gap:10px;margin:6px 0 14px;align-items:center;flex-wrap:wrap;">
       <button type="button" id="prevProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Prev</button>
       <button type="button" id="nextProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Next</button>
@@ -92,7 +72,7 @@
           <label>Cow Number:</label><span id="v-cowNumber"><%= cow.cowNumber || 'N/A' %></span>
           <label>Cow Name:</label><span id="v-cowName"><%= cow.cowName || 'N/A' %></span>
           <label>Cow Race:</label><span id="v-race"><%= cow.race || 'N/A' %></span>
-          <label>Date of Birth:</label><span id="v-dob"><%= cow.dob ? new Date(cow.dob).toLocaleDateString() : 'N/A' %></span>
+          <label>Date of Birth:</label><span id="v-dob"><%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
           <label>Notes:</label><span id="v-notes"><%= cow.notes || '—' %></span>
         </div>
         <form id="edit-form" class="kv" style="display:none;">
@@ -100,7 +80,7 @@
           <label>Cow Name:</label><input name="registeringName" value="<%= cow.cowName || '' %>">
           <label>Cow Race:</label><input name="registeringRace" value="<%= cow.race || '' %>">
           <label>Date of Birth:</label><input type="date" name="dob" value="<%= cow.dob ? new Date(cow.dob).toISOString().slice(0,10) : '' %>">
-          <label>Notes:</label><input name="notes" value="<%- (cow.notes || '').replace(/"/g,'&quot;') %>">
+          <label>Notes:</label><input name="notes" value="<%= cow.notes || '' %>">
           <input type="hidden" name="type" value="cow">
           <input type="hidden" name="id" value="<%= cow._id %>">
         </form>
@@ -155,20 +135,20 @@
         </div>
         <div class="kv" style="margin-top:6px;">
           <label>Last Calving:</label><span id="v-lastCalving">
-            <%= cow.lastCalving ? new Date(cow.lastCalving).toLocaleDateString() : 'N/A' %>
+            <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'N/A' %>
             <% if (typeof repro.daysUntilLastCalving === 'number') { %>
               (<%= repro.daysUntilLastCalving %> days)
             <% } %>
           </span>
           <% if (repro.status === 'Open') { %>
             <label>Next Insemination Earliest:</label><span>
-              <%= repro.nextInseminationEarliest ? new Date(repro.nextInseminationEarliest).toLocaleDateString() : 'N/A' %>
+              <%= repro.nextInseminationEarliest ? fmtDay(repro.nextInseminationEarliest) : 'N/A' %>
               <% if (typeof repro.daysUntilNextInseminationEarliest === 'number') { %>
                 (<%= repro.daysUntilNextInseminationEarliest %> days)
               <% } %>
             </span>
             <label>Last Insemination:</label><span>
-              <%= repro.latest ? new Date(repro.latest.date).toLocaleDateString() : 'N/A' %>
+              <%= repro.latest ? fmtDay(repro.latest.date) : 'N/A' %>
               <% if (typeof repro.daysUntilLatestInsemination === 'number') { %>
                 (<%= repro.daysUntilLatestInsemination %> days)
               <% } %>
@@ -176,37 +156,37 @@
           <% } %>
           <% if (repro.status === 'Pending') { %>
             <label>Last Insemination:</label><span>
-              <%= repro.latest ? new Date(repro.latest.date).toLocaleDateString() : 'N/A' %>
+              <%= repro.latest ? fmtDay(repro.latest.date) : 'N/A' %>
               <% if (typeof repro.daysUntilLatestInsemination === 'number') { %>
                 (<%= repro.daysUntilLatestInsemination %> days)
               <% } %>
             </span>
             <label>Pregnancy Check (Retry Window End):</label><span>
-              <%= repro.retryWindowEnd ? new Date(repro.retryWindowEnd).toLocaleDateString() : 'N/A' %>
+              <%= repro.retryWindowEnd ? fmtDay(repro.retryWindowEnd) : 'N/A' %>
               (<%= typeof repro.daysUntilRetryWindowEnd === 'number' ? repro.daysUntilRetryWindowEnd + ' days' : 'n/a' %>)
             </span>
           <% } %>
           <% if (repro.status === 'Pregnant') { %>
             <label>Conception:</label><span>
-              <%= repro.conceptionDate ? new Date(repro.conceptionDate).toLocaleDateString() : 'N/A' %>
+              <%= repro.conceptionDate ? fmtDay(repro.conceptionDate) : 'N/A' %>
               <% if (typeof repro.daysUntilConception === 'number') { %>
                 (<%= repro.daysUntilConception %> days)
               <% } %>
             </span>
             <label>Dry-Off After Successful Insemination:</label><span>
-              <%= repro.dryOffDate ? new Date(repro.dryOffDate).toLocaleDateString() : 'N/A' %>
+              <%= repro.dryOffDate ? fmtDay(repro.dryOffDate) : 'N/A' %>
               <% if (typeof repro.daysUntilDryOff === 'number') { %>
                 (<%= repro.daysUntilDryOff %> days)
               <% } %>
             </span>
             <label>Change Feed After Successful Insemination:</label><span>
-              <%= repro.changeFeedDate ? new Date(repro.changeFeedDate).toLocaleDateString() : 'N/A' %>
+              <%= repro.changeFeedDate ? fmtDay(repro.changeFeedDate) : 'N/A' %>
               <% if (typeof repro.daysUntilChangeFeed === 'number') { %>
                 (<%= repro.daysUntilChangeFeed %> days)
               <% } %>
             </span>
             <label>Gestation Period (Est. Calving):</label><span>
-              <%= repro.estCalving ? new Date(repro.estCalving).toLocaleDateString() : 'N/A' %>
+              <%= repro.estCalving ? fmtDay(repro.estCalving) : 'N/A' %>
               (<%= typeof repro.daysUntilCalving === 'number' ? repro.daysUntilCalving + ' days' : 'n/a' %>)
             </span>
           <% } %>
@@ -247,7 +227,7 @@
               <label style="font-size:.7rem;font-weight:600;">Latest Insemination</label>
               <% if (repro.latest) { %>
                 <div style="font-size:.7rem;opacity:.8;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                  <span>Date: <%= new Date(repro.latest.date).toLocaleDateString() %></span>
+                  <span>Date: <%= fmtDay(repro.latest.date) %></span>
                   <% if (repro.latest.forced) { %>
                     <span class="badge warning" style="background:#ffe8cc;color:#d9480f;padding:2px 8px;font-size:.55rem;">Forced</span>
                   <% } else { %>
@@ -311,31 +291,13 @@
     </div>
   </div>
   <script>
-    // Sidebar toggle behavior (aligned with viewer/registry pages)
-    (function initSidebar(){
-      const sidebar=document.getElementById('sidebar');
-      const hamburger=document.querySelector('.hamburger');
-      const closeBtns=sidebar?sidebar.querySelectorAll('.close-sidebar'):[];
-      if(hamburger && sidebar){
-        hamburger.addEventListener('click',()=> sidebar.classList.toggle('open'));
-        closeBtns.forEach(btn=> btn.addEventListener('click',()=> sidebar.classList.remove('open')));
-        document.addEventListener('click',(e)=>{
-          if(!sidebar.contains(e.target) && !hamburger.contains(e.target)) sidebar.classList.remove('open');
-        });
-      }
-    })();
     // Toast utility (added, was missing definition used elsewhere)
-    function showToast(msg){
-      const box=document.getElementById('toast');
-      if(!box) return; box.style.display='block';
-      const item=document.createElement('div'); item.className='item'; item.textContent=msg; box.appendChild(item);
-      setTimeout(()=>{ if(item.parentNode) item.parentNode.removeChild(item); if(!box.children.length) box.style.display='none'; }, 3400);
-    }
+    function showToast(msg){ FT.toast(msg,{type:/fail|error/i.test(msg)?'error':'info'}); }
     // Inline data payload for insemination attempts (avoid EJS in JS code for linter)
     (function injectInsemData(){
       if(!document.getElementById('insemsData')){
         const s=document.createElement('script'); s.id='insemsData'; s.type='application/json';
-        s.textContent='<%- JSON.stringify(insems || []) %>';
+        s.textContent=JSON.stringify(<%- json(insems || []) %>);
         document.head.appendChild(s);
       }
     })();
@@ -345,7 +307,7 @@
       const prevBtn=document.getElementById('prevProfile');
       const nextBtn=document.getElementById('nextProfile');
       const regBtn=document.getElementById('goRegistry');
-      if(regBtn){ regBtn.onclick=()=>{ window.location.href='/cattle-registry?focus=cow:<%= cow._id %>&openInfo=true'; }; }
+      if(regBtn){ regBtn.onclick=()=>{ window.location.href='/cattle-registry?focus=cow:<%= cow._id %>&openInfo=true<%= isInHerd(cow) ? '' : '&show=all' %>'; }; }
       if(prevBtn || nextBtn){
         fetch('/profile/nav/cow/<%= cow._id %>').then(r=> r.json()).then(nav=>{
           if(prevBtn){ if(nav.previous){ prevBtn.disabled=false; prevBtn.textContent='◀ '+nav.previous.label.slice(0,12); prevBtn.onclick=()=> window.location.href='/profile/'+nav.previous.type+'/'+nav.previous.id; } else { prevBtn.disabled=true; } }
@@ -401,8 +363,8 @@
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
           const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;';
-          const whenStr=new Date(it.when).toLocaleDateString();
-          const alertStr=it.alertDate? new Date(it.alertDate).toLocaleDateString() : '';
+          const whenStr=fmtDay(it.when);
+          const alertStr=it.alertDate? fmtDay(it.alertDate) : '';
           sub.textContent = (it.hadAlert && alertStr ? `Alert was ${alertStr} • Event: ${whenStr}` : `Event: ${whenStr}`);
           text.appendChild(title); text.appendChild(sub);
           left.appendChild(dot); left.appendChild(text);
@@ -438,7 +400,7 @@
             '<table style="width:100%;border-collapse:collapse;font-size:.72rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Type</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Event Date</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Note</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Status</th><th></th></tr></thead><tbody>'+
             (Array.isArray(list)? list: []).map(c=>{
               const dt=new Date(c.createdAt||c.updatedAt||Date.now()).toLocaleString();
-              const when=new Date(c.when).toLocaleDateString();
+              const when=fmtDay(c.when);
               const undone=!!c.undone; const btn = undone? '' : '<button class="btn muted undoBtn" data-id="'+c._id+'" style="padding:4px 8px;background:#dc3545;">Undo</button>';
               const status = undone? '<span style="font-size:.7rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>' : '<span style="font-size:.7rem;color:#198754;background:#d1e7dd;border:1px solid #badbcc;border-radius:999px;padding:2px 6px;">Confirmed</span>';
               return '<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+dt+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+c.type+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+when+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+(c.note||'')+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+status+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+btn+'</td></tr>';
@@ -486,7 +448,7 @@
           const dot=document.createElement('span'); dot.style.cssText=`width:8px;height:8px;border-radius:999px;background:${colors[it.type]||'#adb5bd'};display:inline-block;`;
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
-          const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;'; sub.textContent = mode==='alerts'? (`Alert: ${new Date(it.alertDate).toLocaleDateString()} • Event: ${new Date(it.when).toLocaleDateString()}`) : (`Due: ${new Date(it.when).toLocaleDateString()}`);
+          const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;'; sub.textContent = mode==='alerts'? (`Alert: ${fmtDay(it.alertDate)} • Event: ${fmtDay(it.when)}`) : (`Due: ${fmtDay(it.when)}`);
           text.appendChild(title); text.appendChild(sub);
           left.appendChild(dot); left.appendChild(text);
           row.appendChild(left);
@@ -546,7 +508,7 @@
         if(!modalEl) return;
         const cowId = '<%= cow._id %>';
         const container = modalEl.querySelector('#allHistoryContainer');
-        function fmt(d){ try{ return new Date(d).toLocaleDateString(); }catch(_){ return 'N/A'; } }
+        function fmt(d){ try{ return fmtDay(d); }catch(_){ return 'N/A'; } }
         function cap(s){ return (s||'').charAt(0).toUpperCase()+(s||'').slice(1); }
         function badgeFor(type){ return type==='calving' ? 'success' : type==='insemination' ? 'warning' : type==='loss' ? 'warning' : 'secondary'; }
         Promise.all([
@@ -721,7 +683,7 @@
         if(selfNode && n._id===selfNode._id){ el.style.borderColor='#0d6efd'; el.style.boxShadow='0 6px 16px rgba(13,110,253,.15)'; }
         if(n.type==='bull' && n.isInsemination){ const ai=document.createElement('div'); ai.textContent='AI'; ai.style.cssText='position:absolute;right:12px;top:-10px;background:#6f42c1;color:#fff;padding:2px 6px;border-radius:999px;font-size:.55rem;letter-spacing:.5px;opacity:.95;box-shadow:0 2px 4px rgba(0,0,0,.25);pointer-events:none;'; el.appendChild(ai); }
         const rel=relationMap[n._id]; if(rel){ const b=document.createElement('div'); b.textContent=rel; b.style.cssText='position:absolute;left:12px;top:-10px;background:#212529;color:#fff;padding:2px 8px;border-radius:999px;font-size:.55rem;letter-spacing:.5px;opacity:.9;box-shadow:0 2px 4px rgba(0,0,0,.25);pointer-events:none;'; el.appendChild(b);}        
-        const tip=document.createElement('div'); tip.style.cssText='position:absolute;pointer-events:none;background:#212529;color:#fff;padding:6px 8px;border-radius:6px;font-size:.65rem;line-height:1.2;opacity:0;transform:translate(-50%,-8px);transition:opacity .15s;z-index:1000;'; tip.innerHTML=`<strong>${n.label}</strong><br>${n.type}${n.number?('<br>#'+n.number):''}${n.race?('<br>'+n.race):''}${n.dob?('<br>DOB: '+new Date(n.dob).toLocaleDateString()):''}`; stage.appendChild(tip); el.addEventListener('mouseenter',()=>{ const r=el.getBoundingClientRect(); const cR=container.getBoundingClientRect(); const lx=((r.left-cR.left - tx)/scale + (r.width/2)/scale); const ly=((r.top-cR.top - ty)/scale - 4/scale); tip.style.left=lx+'px'; tip.style.top=ly+'px'; tip.style.opacity='1'; el.style.boxShadow='0 8px 18px rgba(0,0,0,.12)'; el.style.transform='translateY(-2px)'; }); el.addEventListener('mouseleave',()=>{ tip.style.opacity='0'; el.style.boxShadow='0 3px 8px rgba(0,0,0,.04)'; el.style.transform='none'; });
+        const tip=document.createElement('div'); tip.style.cssText='position:absolute;pointer-events:none;background:#212529;color:#fff;padding:6px 8px;border-radius:6px;font-size:.65rem;line-height:1.2;opacity:0;transform:translate(-50%,-8px);transition:opacity .15s;z-index:1000;'; tip.innerHTML=`<strong>${n.label}</strong><br>${n.type}${n.number?('<br>#'+n.number):''}${n.race?('<br>'+n.race):''}${n.dob?('<br>DOB: '+fmtDay(n.dob)):''}`; stage.appendChild(tip); el.addEventListener('mouseenter',()=>{ const r=el.getBoundingClientRect(); const cR=container.getBoundingClientRect(); const lx=((r.left-cR.left - tx)/scale + (r.width/2)/scale); const ly=((r.top-cR.top - ty)/scale - 4/scale); tip.style.left=lx+'px'; tip.style.top=ly+'px'; tip.style.opacity='1'; el.style.boxShadow='0 8px 18px rgba(0,0,0,.12)'; el.style.transform='translateY(-2px)'; }); el.addEventListener('mouseleave',()=>{ tip.style.opacity='0'; el.style.boxShadow='0 3px 8px rgba(0,0,0,.04)'; el.style.transform='none'; });
         stage.appendChild(el); elemFor[String(n._id)]=el; enableDrag(el); }
       function centerX(x){ return x - size.w/2; } function centerY(y){ return y - size.h/2; }
       let layoutMode = window.__cowLayoutMode || 'tree';
@@ -780,7 +742,7 @@
       const nextBtn=document.getElementById('nextProfile');
       const registryBtn=document.getElementById('goRegistry');
       registryBtn.onclick = () => {
-        window.location.href = `/cattle-registry?focus=cow:<%= cow._id %>&openInfo=true`;
+        window.location.href = `/cattle-registry?focus=cow:<%= cow._id %>&openInfo=true<%= isInHerd(cow) ? '' : '&show=all' %>`;
       };
       fetch('/profile/nav/cow/<%= cow._id %>')
         .then(r=>r.json())
@@ -822,7 +784,7 @@
           document.getElementById('v-cowNumber').textContent=u.cowNumber||'N/A';
           document.getElementById('v-cowName').textContent=u.cowName||'N/A';
           document.getElementById('v-race').textContent=u.race||'N/A';
-          document.getElementById('v-dob').textContent=u.dob? new Date(u.dob).toLocaleDateString():'N/A';
+          document.getElementById('v-dob').textContent=u.dob? fmtDay(u.dob):'N/A';
           document.getElementById('v-notes').textContent=u.notes||'—';
           if(cb) cb.click(); showToast('Saved');
         } catch(e){ showToast('Save failed: '+e.message); }
@@ -845,20 +807,8 @@
     // Reproduction dynamic actions
     // Custom confirmation helper (replaces browser confirm)
     function showConfirm(message, options){
-      return new Promise((resolve)=>{
-        const overlay = document.getElementById('confirmOverlay');
-        const titleEl = document.getElementById('confirmTitle');
-        const msgEl = document.getElementById('confirmMessage');
-        const okBtn = document.getElementById('confirmOk');
-        const cancelBtn = document.getElementById('confirmCancel');
-        titleEl.textContent = (options && options.title) || 'Confirm Action';
-        msgEl.innerHTML = message;
-        overlay.style.display='flex';
-        function cleanup(){ overlay.style.display='none'; okBtn.onclick=null; cancelBtn.onclick=null; }
-        okBtn.onclick=()=>{ cleanup(); resolve(true); };
-        cancelBtn.onclick=()=>{ cleanup(); resolve(false); };
-        overlay.onclick=(e)=>{ if(e.target===overlay){ cleanup(); resolve(false); } };
-      });
+      const plain=document.createElement('div'); plain.innerHTML=String(message).replace(/<br\s*\/?>/gi,' ');
+      return FT.confirm(plain.textContent,{ title:(options&&options.title)||'Please confirm', danger:/clear|delete/i.test((options&&options.title)||'') });
     }
 
     // Reproduction actions (sanitized version) -- moved to its own script tag for linter clarity
@@ -878,7 +828,7 @@
         }
       } catch(_){ }
       const cowId = '<%= cow._id %>';
-      const cowRace = '<%- (cow.race || "") %>';
+      const cowRace = FT.esc(<%- json(cow.race || '') %>);
       const fmt = d => d? new Date(d).toISOString().slice(0,10):'';
       const add = html => { const wrap=document.createElement('div'); wrap.innerHTML=html; area.appendChild(wrap); };
       // Informational banner for non-override users
@@ -890,12 +840,12 @@
           if(repro.canAddInseminationNow){
             add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.7rem;font-weight:600;">Retry Date</label>\n<input type="date" id="retryDateOpen" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />\n<button id="retryInsemBtnOpen" class="btn muted" type="button">Add Retry Attempt</button></div>');
           } else {
-            add('<div style="font-size:.65rem;color:#6c757d;max-width:260px;">Retry not yet recommended. Earliest: '+(repro.nextInseminationEarliest? new Date(repro.nextInseminationEarliest).toLocaleDateString():'N/A')+'</div>');
+            add('<div style="font-size:.65rem;color:#6c757d;max-width:260px;">Retry not yet recommended. Earliest: '+(repro.nextInseminationEarliest? fmtDay(repro.nextInseminationEarliest):'N/A')+'</div>');
           }
         } else if(repro.canAddInseminationNow){
           add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.7rem;font-weight:600;">Insemination Date</label>\n<input type="date" id="insemDate" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />\n<button id="addInsemBtn" class="btn primary" type="button">Add Attempt</button></div>');
         } else {
-          add('<div style="font-size:.65rem;color:#6c757d;max-width:260px;">Postpartum threshold not reached. Earliest: '+(repro.nextInseminationEarliest? new Date(repro.nextInseminationEarliest).toLocaleDateString():'N/A')+'</div>');
+          add('<div style="font-size:.65rem;color:#6c757d;max-width:260px;">Postpartum threshold not reached. Earliest: '+(repro.nextInseminationEarliest? fmtDay(repro.nextInseminationEarliest):'N/A')+'</div>');
         }
       } else if(repro.status==='Pending'){
         // Show Confirm/Fail only when pregnancy check threshold is met
@@ -909,10 +859,10 @@
         if(nowOk){
           add('<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">\n<button id="confirmPregBtn" class="btn primary" type="button">Confirm Pregnancy</button>\n<button id="failPregBtn" class="btn muted" type="button" style="background:#dc3545;">Mark Failed</button>\n</div>');
         } else {
-          add('<div style="font-size:.65rem;color:#6c757d;max-width:320px;">Pregnancy check threshold not met yet. Check date: '+(repro.retryWindowEnd? new Date(repro.retryWindowEnd).toLocaleDateString():'N/A')+'</div>');
+          add('<div style="font-size:.65rem;color:#6c757d;max-width:320px;">Pregnancy check threshold not met yet. Check date: '+(repro.retryWindowEnd? fmtDay(repro.retryWindowEnd):'N/A')+'</div>');
         }
         // Retry is only offered after an attempt is marked failed (handled in Open status when latest.failed is true)
-        add('<div style="font-size:.65rem;color:#6c757d;max-width:320px;">Await pregnancy check date to confirm/deny. Check: '+(repro.retryWindowEnd? new Date(repro.retryWindowEnd).toLocaleDateString():'N/A')+'</div>');
+        add('<div style="font-size:.65rem;color:#6c757d;max-width:320px;">Await pregnancy check date to confirm/deny. Check: '+(repro.retryWindowEnd? fmtDay(repro.retryWindowEnd):'N/A')+'</div>');
       } else if(repro.status==='Pregnant'){
         if(overrideActive){
           add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.7rem;font-weight:600;">Actual Calving Date</label>\n<input type="date" id="calvingDate" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />\n<div style="display:flex;gap:6px;flex-wrap:wrap;">\n<button id="recordCalvingBtn" class="btn primary" type="button">Record Calving</button>'+(repro.latest?'<button id="undoPregBtn" class="btn muted" type="button" style="background:#dc3545;">Undo Pregnancy</button>':'')+'</div></div>');
@@ -942,7 +892,7 @@
             '<div><label id="lblCalfGender" style="font-size:.78rem;font-weight:600;">*Gender</label><select id="calfGenderSelect" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;"><option value="">Select</option><option value="female">Female</option><option value="male">Male</option></select></div>'+
           '</div>'+
           '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">'+
-            '<div><label style="font-size:.78rem;font-weight:600;">Mother Cow #</label><input type="text" id="birthMotherNo" value="'+'<%- (cow.cowNumber || "") %>'+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.74rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthMotherPreview" style="margin-top:2px;font-size:.74rem;color:#6c757d;"></div></div>'+
+            '<div><label style="font-size:.78rem;font-weight:600;">Mother Cow #</label><input type="text" id="birthMotherNo" value="'+FT.esc(<%- json(cow.cowNumber || '') %>)+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.74rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthMotherPreview" style="margin-top:2px;font-size:.74rem;color:#6c757d;"></div></div>'+
             '<div><label style="font-size:.78rem;font-weight:600;">Sire Bull #</label><input type="text" id="birthSireNo" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.74rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthSirePreview" style="margin-top:2px;font-size:.74rem;color:#6c757d;"></div></div>'+
           '</div>'+
           '<div style="display:flex;flex-direction:column;gap:6px;">'+
@@ -1168,10 +1118,10 @@
               list.map(a=>{
                 const dt=new Date(a.createdAt||a.at||Date.now());
                 const canRestore=(a.action==='insemination.delete' && a.payload && a.payload.snapshot) || (a.action==='insemination.clearAll' && a.payload && Array.isArray(a.payload.snapshots) && a.payload.snapshots.length>0);
-                const detail = a.action.startsWith('insemination')? (a.payload && (a.payload.notes|| (a.payload.date? new Date(a.payload.date).toLocaleDateString() : '')) ) : JSON.stringify(a.payload||{});
+                const detail = a.action.startsWith('insemination')? (a.payload && (a.payload.notes|| (a.payload.date? fmtDay(a.payload.date) : '')) ) : JSON.stringify(a.payload||{});
                 const restoreLabel = a.action==='insemination.clearAll' ? 'Restore This Batch' : 'Restore';
                 const restoreClass = a.action==='insemination.clearAll' ? 'restoreBatchBtn' : 'restoreBtn';
-                return '<tr data-id="'+a._id+'"><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+dt.toLocaleString()+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+a.action+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+(a.actor||'user')+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+detail+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+(canRestore?'<button class="btn muted '+restoreClass+'" data-aid="'+a._id+'">'+restoreLabel+'</button>':'')+'</td></tr>';
+                return '<tr data-id="'+a._id+'"><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+dt.toLocaleString()+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+a.action+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+(a.actor||'user')+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+FT.esc(detail)+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+(canRestore?'<button class="btn muted '+restoreClass+'" data-aid="'+a._id+'">'+restoreLabel+'</button>':'')+'</td></tr>';
               }).join('') + '</tbody></table></div>';
             document.body.appendChild(wrap);
             box.querySelector('#closeAudit').onclick=()=> wrap.remove();

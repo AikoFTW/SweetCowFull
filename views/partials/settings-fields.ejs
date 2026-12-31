@@ -1,0 +1,11 @@
+<%# Boxes for settings. Needs: list, values (saved here), base (what applies when blank), baseName %>
+<% [...new Set(list.map(f => f.group))].forEach(g => { %>
+  <fieldset class="set-group"><legend><%= g %></legend>
+  <div class="set-grid">
+  <% list.filter(f => f.group === g).forEach(f => { const own = values[f.key] !== undefined, diff = own && values[f.key] !== base[f.key]; %>
+    <label class="ft-field"><span><%= f.label %></span>
+      <input type="number" name="<%= f.key %>" min="<%= f.min %>" max="<%= f.max %>" step="1" value="<%= own ? values[f.key] : '' %>" placeholder="<%= base[f.key] %>">
+      <small><% if (f.help) { %><%= f.help %> <% } %><%= diff ? `Changed. ${baseName}: ${base[f.key]}` : own ? `Same as the ${baseName.toLowerCase()}` : `Using ${baseName.toLowerCase()}: ${base[f.key]}` %></small></label>
+  <% }) %>
+  </div></fieldset>
+<% }) %>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sold &amp; Died - Ferma Tech</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <%- include('partials/header') %>
+  <% const iso = d => d ? new Date(d).toISOString().slice(0, 10) : '';
+     const mad = n => n == null ? '—' : n.toLocaleString('en-US') + ' MAD';
+     const btn = (x, extra) => JSON.stringify({ type: x.type, id: String(x.a._id), name: nameOf(x.type, x.a), status: x.status, values: { date: iso(x.status === 'sold' ? x.a.saleDate : x.a.deathDate), price: x.a.salePrice, buyer: x.a.saleBuyer, notes: x.status === 'sold' ? x.a.saleNotes : x.a.deathNotes }, ...extra });
+     const num = x => x.a.cowNumber || x.a.bullNumber || ''; %>
+  <main class="content">
+    <h1>Sold &amp; Died</h1>
+    <p class="page-sub">Animals that left the herd. Their history and family tree are kept.</p>
+    <div class="tabs" role="tablist">
+      <a href="?tab=sold" class="<%= tab === 'sold' ? 'active' : '' %>">Sold <span><%= sold.length %></span></a>
+      <a href="?tab=died" class="<%= tab === 'died' ? 'active' : '' %>">Died <span><%= died.length %></span></a>
+      <a href="?tab=review" class="<%= tab === 'review' ? 'active' : '' %>">Needs review <span class="<%= review.length + marked.length ? 'hot' : '' %>"><%= review.length + marked.length %></span></a>
+    </div>
+
+    <% if (tab === 'sold') { %>
+      <div class="totals">
+        <div><strong><%= totals.yearCount %></strong><span>sold in <%= totals.year %></span></div>
+        <div><strong><%= mad(totals.yearMoney) %></strong><span>in <%= totals.year %></span></div>
+        <div><strong><%= mad(totals.money) %></strong><span>all time<% if (totals.unpriced) { %> · <%= totals.unpriced %> without a price<% } %></span></div>
+      </div>
+      <div class="card table-wrap">
+        <% if (!sold.length) { %><p class="empty-note">Nothing sold yet. Open an animal and choose “Mark as sold or died”.</p><% } else { %>
+        <table class="data-table"><thead><tr><th>Animal</th><th>Type</th><th>Sold on</th><th>Price</th><th>Buyer</th><th>Notes</th><th></th></tr></thead><tbody>
+        <% sold.forEach(x => { %><tr>
+          <td><a href="/profile/<%= x.type %>/<%= x.a._id %>"><%= nameOf(x.type, x.a) %></a> <small><%= num(x) ? '#' + num(x) : '' %></small></td>
+          <td><%= x.type %></td><td><%= fmtDay(x.a.saleDate) %></td><td><%= mad(x.a.salePrice) %></td><td><%= x.a.saleBuyer || '—' %></td><td class="wrap"><%= x.a.saleNotes || '—' %></td>
+          <td><button type="button" class="btn muted" data-herd="<%= btn(x) %>">Edit</button></td></tr><% }) %>
+        </tbody></table><% } %>
+      </div>
+    <% } else if (tab === 'died') { %>
+      <div class="card table-wrap">
+        <% if (!died.length) { %><p class="empty-note">No deaths recorded.</p><% } else { %>
+        <table class="data-table"><thead><tr><th>Animal</th><th>Type</th><th>Date</th><th>Notes</th><th></th></tr></thead><tbody>
+        <% died.forEach(x => { %><tr>
+          <td><a href="/profile/<%= x.type %>/<%= x.a._id %>"><%= nameOf(x.type, x.a) %></a> <small><%= num(x) ? '#' + num(x) : '' %></small></td>
+          <td><%= x.a.status === 'miscarriage' ? 'miscarriage' : x.type %></td><td><%= x.a.deathDate ? fmtDay(x.a.deathDate) : 'Not recorded' %></td><td class="wrap"><%= x.a.deathNotes || '—' %></td>
+          <td><button type="button" class="btn muted" data-herd="<%= btn(x) %>">Edit</button></td></tr><% }) %>
+        </tbody></table><% } %>
+      </div>
+    <% } else { %>
+      <% if (marked.length) { %>
+      <form class="card" id="moveForm">
+        <h2>Found in the herd, but marked by hand</h2>
+        <p class="page-sub">The name or notes of these animals say “sold” or “dead”. <strong>Nothing has been changed yet.</strong> Untick any that are wrong, then move the rest. After that you confirm each one with its date.</p>
+        <ul class="pick-list">
+        <% marked.forEach(m => { %><li><label><input type="checkbox" checked data-type="<%= m.type %>" data-id="<%= m.a._id %>">
+          <span><strong><%= nameOf(m.type, m.a) %></strong> <small><%= m.type %><%= num(m) ? ' #' + num(m) : '' %> · will move to <%= m.status === 'sold' ? 'Sold' : 'Died' %></small>
+          <small class="quote">In the <%= m.where %>: “<%= m.text.length > 140 ? m.text.slice(0, 140) + '…' : m.text %>”</small></span></label></li><% }) %>
+        </ul>
+        <button type="submit" class="btn primary">Move ticked animals to Needs review</button>
+      </form>
+      <% } %>
+      <div class="card">
+        <h2>Waiting for your confirmation</h2>
+        <% if (!review.length) { %><p class="empty-note"><%= marked.length ? 'Animals you move above will appear here.' : 'Nothing to review.' %></p><% } else { %>
+        <ul class="pick-list">
+        <% review.forEach(x => { %><li><span><strong><a href="/profile/<%= x.type %>/<%= x.a._id %>"><%= nameOf(x.type, x.a) %></a></strong> <small><%= x.type %><%= num(x) ? ' #' + num(x) : '' %> · <%= x.status === 'sold' ? 'Sold' : 'Died' %></small></span>
+          <span class="status-actions">
+            <button type="button" class="btn primary" data-herd="<%= btn(x, { suggestedName: cleanName(x.a[nameField[x.type]]), values: { confirming: true } }) %>">Confirm</button>
+            <button type="button" class="btn muted" data-herd="<%= btn(x, { action: 'back' }) %>">Not true, bring back</button></span></li><% }) %>
+        </ul><% } %>
+      </div>
+    <% } %>
+  </main>
+  <script>
+    document.getElementById('moveForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const items = [...e.target.querySelectorAll('input:checked')].map(c => ({ type: c.dataset.type, id: c.dataset.id }));
+      if (!items.length) return FT.toast('Tick at least one animal.', { type: 'error' });
+      if (!(await FT.confirm(`${items.length} animal${items.length > 1 ? 's' : ''} will leave the active herd and wait for your confirmation. Names and notes stay as they are. You can undo this.`, { title: 'Move these animals?', ok: 'Move' }))) return;
+      try { await FT.post('/herd/review/move', { items }); setTimeout(() => location.reload(), 500); } catch (x) { FT.toast(x.message, { type: 'error' }); }
+    });
+  </script>
+  <%- include('partials/footer') %>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>History - Ferma Tech</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <%- include('partials/header') %>
+  <main class="content">
+    <h1>History</h1>
+    <p class="page-sub">Every change made on this farm. Made a mistake? Press Undo.</p>
+    <div class="card">
+      <% if (!entries.length && !older.length) { %><p class="empty-note">No changes yet.</p><% } %>
+      <ul class="history-list">
+      <% entries.forEach(e => { %>
+        <li class="<%= e.undone ? 'undone' : '' %>">
+          <div>
+            <strong><% if (e.link && !/\.delete$/.test(e.action)) { %><a href="<%= e.link %>"><%= e.summary %></a><% } else { %><%= e.summary %><% } %></strong>
+            <small><%= e.userName %> · <time datetime="<%= new Date(e.createdAt).toISOString() %>"></time></small>
+            <% if (e.details && e.details.length) { %><details><summary>What changed</summary><table class="mini"><% e.details.forEach(d => { %><tr><th><%= d.field %></th><td><%= d.from %></td><td>→</td><td><%= d.to %></td></tr><% }) %></table></details><% } %>
+          </div>
+          <% if (e.undone) { %><span class="badge badge-inactive">Undone</span>
+          <% } else if (e.mayUndo) { %><button type="button" class="btn muted" data-undo="<%= e._id %>" data-text="<%= e.summary %>">Undo</button><% } %>
+        </li>
+      <% }) %>
+      </ul>
+      <% if (older.length) { %>
+        <h2 class="older-title">Before this page existed</h2>
+        <ul class="history-list">
+        <% older.forEach(o => { %><li><div><strong><%= o.action.replace(/\./g, ' ') %></strong><% if (o.name) { %> · <a href="/profile/cow/<%= o.cowId %>"><%= o.name %></a><% } %><small><time datetime="<%= new Date(o.at).toISOString() %>"></time></small></div></li><% }) %>
+        </ul>
+      <% } %>
+      <% if (pages > 1) { %><div class="pager"><% if (page > 1) { %><a class="btn muted" href="?page=<%= page - 1 %>">Newer</a><% } %><span>Page <%= page %> of <%= pages %></span><% if (page < pages) { %><a class="btn muted" href="?page=<%= page + 1 %>">Older</a><% } %></div><% } %>
+    </div>
+  </main>
+  <script>
+    document.querySelectorAll('time[datetime]').forEach(t => { t.textContent = new Date(t.dateTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); });
+    document.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', async () => {
+      if (await FT.confirm(b.dataset.text, { title: 'Undo this change?', ok: 'Undo' })) FT.undo(b.dataset.undo);
+    }));
+  </script>
+  <%- include('partials/footer') %>
+</body>
+</html>

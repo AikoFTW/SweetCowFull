@@ -1,0 +1,49 @@
+<%
+  // The one menu used by every page.
+  const sbPath = locals.currentPath || '/';
+  const sbUser = locals.me || null;
+  const sbIs = (p) => sbPath === p;
+  const sbIn = (p) => sbPath === p || sbPath.startsWith(p + '/');
+  const sbProfile = sbPath.startsWith('/profile/');
+  const sbCattleOpen = sbIn('/cattle-viewer') || sbIn('/cattle-registry') || sbIn('/cattle-management') || sbProfile;
+  const sbAdminOpen = sbIn('/admin');
+%>
+<nav class="sidebar" id="sidebar" aria-label="Main menu">
+  <div class="brand">
+    <button type="button" class="close-sidebar" aria-label="Close menu">&times;</button>
+    <img src="/images/icons/logo.png" alt="">
+    <strong>Ferma Tech</strong>
+  </div>
+  <ul class="nav">
+    <li><a href="/" class="<%= sbIs('/') ? 'active' : '' %>">Home</a></li>
+    <% if (locals.canManage) { %><li><a href="/community/dashboard" class="<%= sbIn('/community/dashboard') ? 'active' : '' %>">Farm Stats</a></li><% } %>
+    <li class="nav-group <%= sbCattleOpen ? 'open' : '' %>">
+      <button type="button" class="nav-toggle" aria-expanded="<%= sbCattleOpen %>">Cattle Management<span class="chev" aria-hidden="true"></span></button>
+      <div class="nav-sub"><ul>
+        <li><a href="/cattle-viewer" class="<%= sbIn('/cattle-viewer') || sbProfile ? 'active' : '' %>">Cattle Viewer</a></li>
+        <li><a href="/cattle-registry" class="<%= sbIn('/cattle-registry') ? 'active' : '' %>">Cattle Registry</a></li>
+      </ul></div>
+    </li>
+    <li><a href="/sold-animals" class="<%= sbIn('/sold-animals') ? 'active' : '' %>">Sold &amp; Died</a></li>
+    <li><a href="/history" class="<%= sbIn('/history') ? 'active' : '' %>">History</a></li>
+    <li><a href="/settings" class="<%= sbIn('/settings') ? 'active' : '' %>">My Settings</a></li>
+    <% if (locals.canManage) { %>
+    <li class="nav-title">Farm</li>
+    <li><a href="/community/members" class="<%= sbIn('/community/members') ? 'active' : '' %>">Members</a></li>
+    <li><a href="/community/settings" class="<%= sbIn('/community/settings') ? 'active' : '' %>">Farm Settings</a></li>
+    <li><a href="/community/data" class="<%= sbIn('/community/data') ? 'active' : '' %>">Import/Export</a></li>
+    <% } %>
+    <% if (sbUser && sbUser.role === 'SuperAdmin') { %>
+    <li class="nav-group <%= sbAdminOpen ? 'open' : '' %>">
+      <button type="button" class="nav-toggle" aria-expanded="<%= sbAdminOpen %>">Super Admin<span class="chev" aria-hidden="true"></span></button>
+      <div class="nav-sub"><ul>
+        <li><a href="/admin" class="<%= sbIs('/admin') ? 'active' : '' %>">Overview</a></li>
+        <li><a href="/admin/communities" class="<%= sbIn('/admin/communities') ? 'active' : '' %>">Communities</a></li>
+        <li><a href="/admin/users" class="<%= sbIn('/admin/users') ? 'active' : '' %>">Users</a></li>
+      </ul></div>
+    </li>
+    <% } %>
+  </ul>
+  <% if (sbUser) { %><div class="sidebar-user"><span class="tag"><span class="dot"></span> <%= sbUser.firstName %></span></div><% } %>
+</nav>
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>

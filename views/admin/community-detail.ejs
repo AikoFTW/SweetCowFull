@@ -132,28 +132,6 @@
 <body>
     <%- include('../partials/header') %>
 
-    <nav class="sidebar" id="sidebar">
-        <div class="brand" style="display: flex; align-items: center;">
-            <button class="close-sidebar" aria-label="Close navigation" style="background: transparent; border: none; cursor: pointer; margin-right: 10px; position: relative;">
-                <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-                <span style="display: block; width: 20px; height: 2px; background: black; transform: rotate(-45deg); position: absolute; top: 50%; left: 50%; transform-origin: center; margin: -1px 0 0 -10px;"></span>
-            </button>
-            <img src="/images/icons/logo.png" alt="Ferma Tech Logo">
-            <h1>Ferma Tech</h1>
-        </div>
-        <ul class="nav">
-            <li><a href="/">Dashboard</a></li>
-            <li><a href="/admin">Super Admin</a></li>
-            <li><a href="/admin/communities" class="active">Communities</a></li>
-            <li><a href="/admin/users">Users</a></li>
-            <li><a href="/settings">Settings</a></li>
-        </ul>
-        <footer>
-            <span class="tag">
-                <span class="dot"></span> <%= user.firstName %> (SuperAdmin)
-            </span>
-        </footer>
-    </nav>
 
     <main class="content">
         <div class="page-header">
@@ -163,7 +141,7 @@
 
         <div class="action-buttons">
             <a href="/admin/communities/<%= community._id %>/edit" class="btn primary">Edit Community</a>
-            <form method="POST" action="/admin/communities/<%= community._id %>/delete" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this community? This action cannot be undone.');">
+            <form method="POST" action="/admin/communities/<%= community._id %>/delete" style="display: inline;" data-confirm="Delete this community? This cannot be undone." data-confirm-ok="Delete">
                 <button type="submit" class="btn btn-danger">Delete Community</button>
             </form>
         </div>
@@ -201,7 +179,7 @@
                     </div>
                     <div class="info-row">
                         <span class="info-label">Created</span>
-                        <span class="info-value"><%= new Date(community.createdAt).toLocaleDateString() %></span>
+                        <span class="info-value"><%= fmtDay(community.createdAt) %></span>
                     </div>
                 </div>
 
@@ -265,7 +243,7 @@
                                                 <%= m.communityRole %>
                                             </span>
                                         </td>
-                                        <td><%= m.joinedAt ? new Date(m.joinedAt).toLocaleDateString() : '—' %></td>
+                                        <td><%= m.joinedAt ? fmtDay(m.joinedAt) : '—' %></td>
                                     </tr>
                                 <% }); %>
                             <% } %>
@@ -279,12 +257,6 @@
     <%- include('../partials/footer') %>
 
     <script>
-        document.querySelector('.hamburger').addEventListener('click', function() {
-            document.getElementById('sidebar').classList.add('open');
-        });
-        document.querySelector('.close-sidebar').addEventListener('click', function() {
-            document.getElementById('sidebar').classList.remove('open');
-        });
     </script>
 </body>
 </html>
