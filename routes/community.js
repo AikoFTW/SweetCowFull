@@ -69,7 +69,7 @@ router.get('/dashboard', isAdmin, async (req, res) => {
 
         const [cowCount, bullCount, calfCount] = await Promise.all([
             Cow.countDocuments({ community: community._id, ...inHerd }),
-            Bull.countDocuments({ community: community._id, ...inHerd }),
+            Bull.countDocuments({ community: community._id, ...inHerd, isInsemination: { $ne: true } }), // insemination bulls are only semen
             Calf.countDocuments({ community: community._id, ...currentCalf })
         ]);
 
@@ -181,6 +181,7 @@ router.get('/dashboard', isAdmin, async (req, res) => {
             community,
             members: membersWithRoles,
             stats: {
+                totalCattle: cowCount + bullCount + calfCount,
                 totalCows: cowCount,
                 totalBulls: bullCount,
                 totalCalves: calfCount,

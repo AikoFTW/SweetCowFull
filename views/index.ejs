@@ -21,7 +21,8 @@
       .farm-top-herd a:hover{ transform:translateY(-2px); }
       .farm-top-herd strong{ font-size:1.55rem; line-height:1.1; }
       .farm-top-herd .late{ background:var(--tag); }
-      @media (max-width:640px){ .farm-top{ padding:20px 16px 22px; margin-bottom:14px; } .content .farm-top h1{ font-size:1.6rem; } .farm-top-herd{ width:100%; gap:8px; } .farm-top-herd a{ flex:1; flex-direction:column; align-items:center; gap:0; padding:8px 4px; } .farm-top-herd strong{ font-size:1.35rem; } }
+      .farm-top-herd .total{ background:#0a3d23; color:#fff !important; }
+      @media (max-width:640px){ .farm-top{ padding:20px 16px 22px; margin-bottom:14px; } .content .farm-top h1{ font-size:1.6rem; } .farm-top-herd{ width:100%; gap:8px; } .farm-top-herd a{ flex:1; flex-direction:column; align-items:center; gap:0; padding:8px 4px; } .farm-top-herd strong{ font-size:1.35rem; } .farm-top-herd .total{ flex:1 0 100%; flex-direction:row; align-items:baseline; justify-content:center; gap:8px; } }
 
       .card-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; margin-bottom:14px; }
       .card-head h2{ margin:0; }
@@ -95,9 +96,12 @@
           <h1><%= locals.farm ? locals.farm.name : 'All farms' %></h1>
           <p><span id="todayText"></span><span id="nextCalving"></span></p>
         </div>
+        <%# Insemination bulls are only semen, so they are not counted as animals %>
+        <% const herdBulls = bulls.filter(b => !b.isInsemination).length; %>
         <div class="farm-top-herd">
+          <a href="/cattle-viewer" class="total"><strong><%= cows.length + herdBulls + calves.length %></strong>Total cattle</a>
           <a href="/cattle-viewer"><strong><%= cows.length %></strong>Cows</a>
-          <a href="/cattle-viewer#bulls-heading"><strong><%= bulls.length %></strong>Bulls</a>
+          <a href="/cattle-viewer#bulls-heading"><strong><%= herdBulls %></strong>Bulls</a>
           <a href="/cattle-viewer#calves-grid"><strong><%= calves.length %></strong>Calves</a>
           <a href="#todo" class="late" id="lateTile" hidden><strong></strong>Late</a>
         </div>
