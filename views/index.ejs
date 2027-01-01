@@ -55,6 +55,7 @@
 
       .home-grid{ display:grid; grid-template-columns:minmax(0,1fr); gap:20px; align-items:start; margin-top:20px; }
       .home-grid .card, .week-box.card{ margin:0; }
+      @media (max-width:899px){ .home-grid .cal{ order:-1; } } /* on a phone the month comes right under the week */
       @media (min-width:900px){ .home-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); } .home-grid .cal{ grid-column:1 / -1; } }
       @media (min-width:1500px){ .home-grid{ grid-template-columns:repeat(3, minmax(0,1fr)); } .home-grid .cal{ grid-column:auto; } }
 
@@ -238,8 +239,11 @@
         $('nextMonth').onclick = () => go(() => { month = monthStart(month, 1); });
         $('monthGrid').onclick = e => {
           const b = e.target.closest('[data-day]'); if (!b) return;
-          go(() => { picked = b.dataset.day; week = sunday(picked); });
-          const box = $('weekBox').getBoundingClientRect(); if (box.bottom < 200) $('weekBox').scrollIntoView({ behavior:'smooth' });
+          picked = b.dataset.day; week = sunday(picked);
+          draw().then(() => { // on a phone the week is further up: go to the day that was pressed
+            const day = document.querySelector('.day.picked'), y = day && day.getBoundingClientRect();
+            if (y && (y.top < 130 || y.bottom > innerHeight)) day.scrollIntoView({ block:'center', behavior:'smooth' });
+          });
         };
         $('toggleFilters').onclick = e => { const p = $('filterPanel'); p.hidden = !p.hidden; e.currentTarget.setAttribute('aria-expanded', !p.hidden); };
         $('filterPanel').onchange = () => { try { localStorage.setItem(STORE, JSON.stringify(boxes.filter(b => b.checked).map(b => b.value))); localStorage.setItem(STORE_DONE, $('showCompleted').checked ? '1' : '0'); } catch {} draw(); };
