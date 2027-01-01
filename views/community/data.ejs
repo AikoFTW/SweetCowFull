@@ -387,7 +387,7 @@
             <div class="card">
                 <h2>📤 Export Data</h2>
                 <p style="margin: 0 0 20px; color: #6c757d; font-size: 0.9rem;">
-                    Download your farm data as JSON files for backup or transfer.
+                    Download your farm data as JSON files for backup or transfer. Photos are saved as links, not as image files.
                 </p>
                 <div class="export-list">
                     <div class="export-item">
@@ -454,7 +454,7 @@
                     <div class="import-zone-text">
                         Drag and drop a JSON file here, or click to browse
                     </div>
-                    <button class="btn-browse" onclick="document.getElementById('importFile').click()">
+                    <button type="button" class="btn-browse">
                         Choose File
                     </button>
                     <input type="file" id="importFile" accept=".json,application/json">
@@ -465,7 +465,7 @@
                             <span style="font-weight: 600;">📄 <span id="fileName"></span></span>
                             <span style="color: #6c757d; font-size: 0.85rem; margin-left: 8px;" id="fileSize"></span>
                         </div>
-                        <button onclick="clearFile()" style="background: none; border: none; color: #dc2626; cursor: pointer; font-size: 1.2rem;">×</button>
+                        <button type="button" aria-label="Remove file" onclick="clearFile()" style="background: none; border: none; color: #dc2626; cursor: pointer; font-size: 1.2rem;">×</button>
                     </div>
                 </div>
             </div>
@@ -520,15 +520,17 @@
             const files = e.dataTransfer.files;
             if (files.length > 0) handleFile(files[0]);
         });
-        importZone.addEventListener('click', () => {
-            importFile.click();
+        importZone.addEventListener('click', (e) => {
+            if (e.target !== importFile) importFile.click(); // the file box itself also sits in here
         });
         importFile.addEventListener('change', (e) => {
             if (e.target.files.length > 0) handleFile(e.target.files[0]);
         });
 
         function handleFile(file) {
-            if (!file.name.endsWith('.json')) {
+            decisions = { mode: 'selective', settings: 'skip', cows: {}, bulls: {}, calves: {} }; // choices belong to one file
+            importFile.value = ''; // so the same file can be chosen again
+            if (!file.name.toLowerCase().endsWith('.json')) {
                 FT.toast('Please select a JSON file', { type: 'error' });
                 return;
             }
@@ -540,14 +542,9 @@
             reader.onload = async (e) => {
                 try {
                     importData = JSON.parse(e.target.result);
-                    if (!importData.version) {
-                        FT.toast('Invalid import file format', { type: 'error' });
-                        clearFile();
-                        return;
-                    }
                     await previewImport();
                 } catch (err) {
-                    FT.toast('Error parsing JSON file: ' + err.message, { type: 'error' });
+                    FT.toast('This file could not be read. Choose a .json file that was exported from here.', { type: 'error' });
                     clearFile();
                 }
             };
@@ -567,6 +564,13 @@
             return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
         }
 
+        async function answer(resp) {
+            if (resp.status === 413) throw new Error('This file is larger than the web server allows. Its upload limit (client_max_body_size in nginx) must be raised.');
+            const data = await resp.json().catch(() => ({ error: 'The server did not answer properly. Please try again.' }));
+            if (data.error) throw new Error(data.error);
+            return data;
+        }
+
         async function previewImport() {
             modalBody.innerHTML = '<div class="import-progress"><div class="spinner"></div><p>Analyzing import data...</p></div>';
             modal.classList.add('active');
@@ -578,14 +582,12 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(importData)
                 });
-                previewData = await resp.json();
-                if (previewData.error) {
-                    throw new Error(previewData.error);
-                }
+                previewData = await answer(resp);
+                if (previewData.settings && !previewData.hasSettings) decisions.settings = 'replace';
                 renderPreview();
                 document.getElementById('modalFooter').style.display = 'flex';
             } catch (err) {
-                modalBody.innerHTML = `<div class="import-results"><div class="import-results-icon">❌</div><h3 style="color: #dc2626;">Error</h3><p>${err.message}</p></div>`;
+                modalBody.innerHTML = `<div class="import-results"><div class="import-results-icon">❌</div><h3 style="color: #dc2626;">Error</h3><p>${FT.esc(err.message)}</p></div>`;
             }
         }
 
@@ -619,10 +621,15 @@
                 </div>
             `;
 
+            const problems = previewData.problems || [];
+            if (problems.length) {
+                html += `<div class="alert alert-error"><strong>${problems.length} thing${problems.length > 1 ? 's' : ''} in this file cannot be imported:</strong>
+                    <ul style="margin:8px 0 0;max-height:160px;overflow:auto;">${problems.map(p => `<li>${FT.esc(p.label)}: ${FT.esc(p.reason)}</li>`).join('')}</ul></div>`;
+            }
             if (previewData.settings) {
-                html += `<div style="background: #f3e8ff; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px;">
-                    <strong>⚙️ Settings will be imported</strong> - This will overwrite your current farm settings.
-                </div>`;
+                html += `<label style="display:flex;gap:10px;align-items:center;font-weight:400;background:#f3faf6;padding:12px 16px;border-radius:8px;margin-bottom:20px;cursor:pointer;">
+                    <input type="checkbox" style="width:20px;height:20px;" ${decisions.settings === 'replace' ? 'checked' : ''} onchange="decisions.settings = this.checked ? 'replace' : 'skip'">
+                    <span><strong>Import the farm settings too</strong>${previewData.hasSettings ? '<br>This replaces the settings you have now.' : ''}</span></label>`;
             }
 
             if (totalDups > 0) {
@@ -644,37 +651,14 @@
                 `;
             }
 
-            // Cow duplicates
-            if (dupCows > 0) {
-                html += renderDuplicateSection('cows', '🐄 Cow Duplicates', previewData.cows.duplicates, 
-                    d => d.incoming.cowName || d.incoming.cowNumber,
-                    d => d.existing.cowName || d.existing.cowNumber,
-                    d => `${d.incoming.race || 'N/A'} • DOB: ${d.incoming.dob ? fmtDay(d.incoming.dob) : 'N/A'}`,
-                    d => `${d.existing.race || 'N/A'} • DOB: ${d.existing.dob ? fmtDay(d.existing.dob) : 'N/A'}`
-                );
+            if (totalDups > 0) {
+                html += `<p class="page-sub" style="margin:0 0 14px;">Replace makes the animal exactly as it is in the file. Skip leaves it as it is now.</p>`;
+                html += renderDuplicateSection('cows', '🐄 Cows you already have', previewData.cows.duplicates);
+                html += renderDuplicateSection('bulls', '🐂 Bulls you already have', previewData.bulls.duplicates);
+                html += renderDuplicateSection('calves', '🐮 Calves you already have', previewData.calves.duplicates);
             }
 
-            // Bull duplicates
-            if (dupBulls > 0) {
-                html += renderDuplicateSection('bulls', '🐂 Bull Duplicates', previewData.bulls.duplicates,
-                    d => d.incoming.bullName || d.incoming.bullNumber,
-                    d => d.existing.bullName || d.existing.bullNumber,
-                    d => `${d.incoming.race || 'N/A'} • DOB: ${d.incoming.dob ? fmtDay(d.incoming.dob) : 'N/A'}`,
-                    d => `${d.existing.race || 'N/A'} • DOB: ${d.existing.dob ? fmtDay(d.existing.dob) : 'N/A'}`
-                );
-            }
-
-            // Calf duplicates
-            if (dupCalves > 0) {
-                html += renderDuplicateSection('calves', '🐮 Calf Duplicates', previewData.calves.duplicates,
-                    d => d.incoming.calfName,
-                    d => d.existing.calfName,
-                    d => `${d.incoming.gender} • Born: ${d.incoming.birthDate ? fmtDay(d.incoming.birthDate) : 'N/A'}`,
-                    d => `${d.existing.gender} • Born: ${d.existing.birthDate ? fmtDay(d.existing.birthDate) : 'N/A'}`
-                );
-            }
-
-            if (totalDups === 0) {
+            if (totalDups === 0 && newCows + newBulls + newCalves > 0) {
                 html += `<div style="background: #d1fae5; padding: 16px; border-radius: 8px; text-align: center;">
                     <strong>✅ No duplicates found!</strong><br>
                     <span style="color: #6c757d; font-size: 0.9rem;">All records will be created as new entries.</span>
@@ -684,7 +668,9 @@
             modalBody.innerHTML = html;
         }
 
-        function renderDuplicateSection(type, title, duplicates, getInName, getExName, getInDetail, getExDetail) {
+        const about = a => FT.esc([a.number && a.number !== a.name ? '#' + a.number : '', a.race, a.gender, a.born ? 'born ' + fmtDay(a.born) : '', a.herdStatus && a.herdStatus !== 'active' ? a.herdStatus : ''].filter(Boolean).join(' • ') || '—');
+        function renderDuplicateSection(type, title, duplicates) {
+            if (!duplicates.length) return '';
             if (decisions.mode !== 'selective') {
                 return `<div class="duplicate-section">
                     <h3>${title} (${duplicates.length})</h3>
@@ -698,18 +684,19 @@
                 <h3>${title} (${duplicates.length})</h3>
                 <div class="duplicate-list">`;
 
-            duplicates.forEach((d, i) => {
+            duplicates.forEach((d) => {
+                const i = d.index; // the line in the file, so the right animal is replaced
                 const decision = decisions[type][i] || 'skip';
                 html += `
                     <div class="duplicate-item">
                         <div class="dup-card incoming">
-                            <div class="dup-card-title">📥 ${getInName(d)}</div>
-                            <div class="dup-card-detail">${getInDetail(d)}</div>
+                            <div class="dup-card-title">📥 In the file: ${FT.esc(d.incoming.name)}</div>
+                            <div class="dup-card-detail">${about(d.incoming)}</div>
                         </div>
                         <div class="dup-arrow">→</div>
                         <div class="dup-card existing">
-                            <div class="dup-card-title">📂 ${getExName(d)}</div>
-                            <div class="dup-card-detail">${getExDetail(d)}</div>
+                            <div class="dup-card-title">📂 Now: ${FT.esc(d.existing.name)}</div>
+                            <div class="dup-card-detail">${about(d.existing)}</div>
                         </div>
                         <div class="dup-decision">
                             <button class="${decision === 'replace' ? 'selected' : ''}" onclick="setDecision('${type}', ${i}, 'replace')">Replace</button>
@@ -730,11 +717,14 @@
 
         function setDecision(type, index, decision) {
             decisions[type][index] = decision;
+            const at = modalBody.scrollTop, list = [...modalBody.querySelectorAll('.duplicate-list')].map(x => x.scrollTop);
             renderPreview();
+            modalBody.scrollTop = at; modalBody.querySelectorAll('.duplicate-list').forEach((x, n) => { x.scrollTop = list[n]; });
         }
 
         function closeModal() {
             modal.classList.remove('active');
+            clearFile();
         }
 
         async function executeImport() {
@@ -749,15 +739,16 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ importData, decisions })
                 });
-                const result = await resp.json();
-                if (result.error) throw new Error(result.error);
+                const result = await answer(resp);
 
                 const r = result.results;
                 modalBody.innerHTML = `
                     <div class="import-results">
                         <div class="import-results-icon">✅</div>
                         <h3>Import Complete!</h3>
-                        ${r.settings ? '<p>✓ Settings imported successfully</p>' : ''}
+                        ${r.settings ? '<p>✓ Settings imported</p>' : ''}
+                        ${r.problems.length ? `<p>${r.problems.length} thing${r.problems.length > 1 ? 's were' : ' was'} left out, as listed before.</p>` : ''}
+                        <p>Not what you wanted? Undo it in <a href="/history">History</a>.</p>
                         
                         <h4 style="margin: 20px 0 10px;">Cows</h4>
                         <div class="results-grid">
@@ -812,7 +803,7 @@
                     <button class="btn-action primary" onclick="window.location.reload()">Done</button>
                 `;
             } catch (err) {
-                modalBody.innerHTML = `<div class="import-results"><div class="import-results-icon">❌</div><h3 style="color: #dc2626;">Import Failed</h3><p>${err.message}</p></div>`;
+                modalBody.innerHTML = `<div class="import-results"><div class="import-results-icon">❌</div><h3 style="color: #dc2626;">Import Failed</h3><p>${FT.esc(err.message)}</p></div>`;
                 btn.disabled = false;
                 btn.textContent = 'Retry Import';
             }

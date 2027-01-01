@@ -237,6 +237,18 @@
         function activeTypes(){ const inputs = document.querySelectorAll('#filterPanel .flt'); if(!inputs || !inputs.length){ return ['calving','dryOff','changeFeed','pregnancyCheck','insemination','graduation','weaning']; } return Array.from(inputs).filter(ch=> ch.checked).map(ch=> ch.value); }
         function filterItems(list){ const allow=new Set(activeTypes()); return (list||[]).filter(it=> allow.has(it.type)); }
         function sameYMD(a, ymd){ return a && ymd && a.getFullYear()===ymd.y && a.getMonth()===ymd.m && a.getDate()===ymd.d; }
+        // Weaning can be ticked off right here; the message that follows has an Undo button
+        function doneButton(it){ return it.type==='weaning' ? `<button type="button" class="btn done-btn" data-done="${it.entity.id}" data-when="${it.when}" data-alert="${it.alertDate}" aria-label="Weaning done for ${FT.esc(it.entity.name)}">Done</button>` : ''; }
+        document.addEventListener('click', async (e)=>{
+          const b = e.target.closest('[data-done]'); if(!b || b.disabled) return;
+          const same = document.querySelectorAll(`[data-done="${b.dataset.done}"]`); // the calf may be listed in two places
+          same.forEach(x=>{ x.disabled = true; });
+          try{
+            await FT.post('/confirmation', { entityType:'calf', entityId:b.dataset.done, type:'weaning', when:b.dataset.when, alertOn:b.dataset.alert });
+            const a = selectedAnchor || { y:selectedMonth.year, m:selectedMonth.monthIndex, d:new Date().getDate() };
+            await fetchAlerts(fmt(a.y, a.m, Math.min(a.d, new Date(a.y, a.m+1, 0).getDate())));
+          }catch(err){ same.forEach(x=>{ x.disabled = false; }); FT.toast(err.message, { type:'error' }); }
+        });
         function renderWeek(week){
           const container = document.getElementById('weekGrid'); if(!container) return;
           const today = new Date();
@@ -253,6 +265,7 @@
                 <div style=\"display:flex;flex-direction:column;\">
                   <div style=\"font-weight:700;font-size:.8rem;color:#212529;\">${it.label}</div>
                   <div style=\"font-size:.7rem;color:#6c757d;\">for <a href=\"/profile/${it.entity.type}/${it.entity.id}\">${FT.esc(it.entity.name)}</a> • ${fmtDay(it.when)}</div>
+                  ${doneButton(it)}
                 </div>
               </div>`
             ); }).join('');
@@ -290,6 +303,7 @@
                           <div style=\"font-weight:700;font-size:.85rem;color:#212529;\">${it.label} — <a href=\"/profile/${it.entity.type}/${it.entity.id}\">${FT.esc(it.entity.name)}</a></div>
                           <div style=\"font-size:.7rem;color:#6c757d;\">Event: ${fmtDay(it.when)}</div>
                         </div>
+                        ${doneButton(it)}
                       </div>`;
             }).join('') : '<div style="opacity:.6;font-size:.85rem;">Nothing past due. You\'re all caught up!</div>';
           }
@@ -344,6 +358,7 @@
                 <div style="font-weight:700;font-size:.85rem;color:#212529;">${item.label} — <a href="/profile/${item.entity.type}/${item.entity.id}">${FT.esc(item.entity.name)}</a></div>
                 <div style="font-size:.7rem;color:#6c757d;">Alert: ${alertDate.toLocaleDateString(undefined,{ weekday:'short', month:'short', day:'numeric' })} • Event: ${fmtDay(item.when)}</div>
               </div>
+              ${doneButton(item)}
             </div>
             `)).join('') : '<div style="opacity:.6;font-size:.85rem;">No alerts</div>';
         }

@@ -350,17 +350,9 @@ app.get('/', async (req, res) => {
     }
 });
 
-// Build alerts for a given anchor date (defaults to now). Week starts on Sunday.
-function buildAlerts({ cows, calves, settings, insems, confirmations }, anchorDate){
+// Everything there is to do for each animal, without what was already confirmed
+function buildEvents({ cows, calves, settings, insems, confirmations }){
     cows = cows.filter(isInHerd); calves = calves.filter(isCurrentCalf); // sold, died and grown-up animals get no alerts
-    const now = anchorDate ? new Date(anchorDate) : new Date();
-    const startOfWeek = new Date(now);
-    const day = startOfWeek.getDay(); // 0=Sun
-    startOfWeek.setDate(startOfWeek.getDate() - day); // move back to Sunday
-    startOfWeek.setHours(0,0,0,0);
-    const endOfWeek = new Date(startOfWeek); endOfWeek.setDate(endOfWeek.getDate()+7);
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth()+1, 0); endOfMonth.setHours(23,59,59,999);
     const lead = {
         calving: settings?.calvingAlertBeforeDays ?? 10,
         dryOff: settings?.dryOffAlertBeforeDays ?? 1,
@@ -388,6 +380,7 @@ function buildAlerts({ cows, calves, settings, insems, confirmations }, anchorDa
     // Calf weaning + graduations
     for(const calf of calves){
         if(!calf.birthDate || !calf.gender) continue;
+        if(getCalfGraduationInfo(calf, settings)?.ready) continue; // old enough to be a cow or bull: only graduation is asked, as on Farm Stats
         // Weaning
         const wDays = calf.gender==='female' ? (settings?.femaleWeaningDays ?? 180) : (settings?.maleWeaningDays ?? 180);
         const wTarget = new Date(calf.birthDate); wTarget.setDate(wTarget.getDate()+wDays);
@@ -402,7 +395,33 @@ function buildAlerts({ cows, calves, settings, insems, confirmations }, anchorDa
     const confirmed = new Set((confirmations||[]).filter(c=> !c.undone).map(c=> `${c.entityType}:${String(c.entityId)}:${c.type}:${new Date(c.when).toISOString().slice(0,10)}`));
     // Weaning and graduation happen once per calf, so a confirmation still counts if the age setting changes later.
     const onceDone = new Set((confirmations||[]).filter(c=> !c.undone && ['weaning','graduation'].includes(c.type)).map(c=> `${String(c.entityId)}:${c.type}`));
-    const filtered = events.filter(e=> !confirmed.has(confKey(e)) && !onceDone.has(`${e.entity.id}:${e.type}`));
+    return events.filter(e=> !confirmed.has(confKey(e)) && !onceDone.has(`${e.entity.id}:${e.type}`));
+}
+
+// The reminders that are showing now, for each animal: { cowOrCalfId: [{ type, label, when, late }] }. Same rules as the home page.
+function activeAlerts(data){
+    const now = new Date(), today = new Date(now); today.setHours(0,0,0,0);
+    const out = {};
+    for(const ev of buildEvents(data)){
+        if(ev.alertDate > now) continue;
+        // An open cow can be inseminated from that day on, so that one is never late
+        (out[ev.entity.id] ||= []).push({ type: ev.type, label: ev.label, when: ev.when, late: ev.type!=='insemination' && ev.when < today });
+    }
+    for(const list of Object.values(out)) list.sort((a,b)=> a.when-b.when);
+    return out;
+}
+
+// Build alerts for a given anchor date (defaults to now). Week starts on Sunday.
+function buildAlerts(data, anchorDate){
+    const now = anchorDate ? new Date(anchorDate) : new Date();
+    const startOfWeek = new Date(now);
+    const day = startOfWeek.getDay(); // 0=Sun
+    startOfWeek.setDate(startOfWeek.getDate() - day); // move back to Sunday
+    startOfWeek.setHours(0,0,0,0);
+    const endOfWeek = new Date(startOfWeek); endOfWeek.setDate(endOfWeek.getDate()+7);
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth()+1, 0); endOfMonth.setHours(23,59,59,999);
+    const filtered = buildEvents(data);
     // Derive weekly buckets and month markers
     // Build week day buckets using local midday to avoid UTC JSON shift to previous/next day
     const weekDays = [];
@@ -470,6 +489,11 @@ app.post('/confirmation', async (req,res)=>{
         // Only animals of this farm
         const animal = await { cow: Cow, calf: Calf, bull: Bull }[entityType].findOne({ _id: entityId, ...getCommunityFilter(req) }).lean();
         if(!animal) return res.status(404).json({ error:'Animal not found' });
+        // A calf is weaned or graduated once: a second tap must not save it twice
+        if(['weaning','graduation'].includes(type)){
+            const already = await Confirmation.findOne({ entityId, type, undone: { $ne: true } }).lean();
+            if(already) return res.json(already);
+        }
         const t = await track(req, [[Confirmation, { entityId }]]);
         // Add community for data isolation
         const doc = await Confirmation.create({ 
@@ -549,6 +573,15 @@ app.get('/cattle-management', (req, res) => {
 });
 
 // Global cattle history: list all miscarriages and calf losses
+// A calf that died or was miscarried before its details were known has no calf page: only the calving note keeps it
+async function lossesWithoutCalf(filter){
+    const audits = await Audit.find({ ...filter, action:'cow.calving.set' }).sort({ createdAt:-1 }).lean();
+    return audits.flatMap(a=>{
+        const p = a.payload || {}, found = /^Outcome: (Died|Miscarriage)$/m.exec(p.notes || '');
+        const status = p.outcome || (found && found[1].toLowerCase());
+        return p.calfId || !status ? [] : [{ id:'', cowId:String(a.cowId), name:'', status, birthDate:p.to, notes:p.notes || '' }];
+    });
+}
 app.get('/cattle-management/history', async (req,res)=>{
     try{
         // Apply community filter for data isolation
@@ -561,9 +594,14 @@ app.get('/cattle-management/history', async (req,res)=>{
             name: l.calfName,
             status: l.status,
             birthDate: l.birthDate,
+            notes: l.notes || '',
             motherNumber: l.motherCowNumber || '',
             motherName: (l.motherCowNumber && mothersByNum.get(l.motherCowNumber)?.cowName) || '',
         }));
+        const unnamed = await lossesWithoutCalf(communityFilter);
+        const cowsById = new Map((await Cow.find({ ...communityFilter, _id: { $in: unnamed.map(l=> l.cowId) } }).lean()).map(c=> [String(c._id), c]));
+        for(const l of unnamed){ const m = cowsById.get(l.cowId); items.push({ ...l, motherId: m ? l.cowId : '', motherNumber: m?.cowNumber || '', motherName: m?.cowName || '' }); }
+        items.sort((a,b)=> new Date(b.birthDate || 0) - new Date(a.birthDate || 0));
         res.render('cattle-history', { title:'Cattle History', losses: items });
     }catch(err){ console.error('Global cattle history error:', err); res.status(500).send('Internal Server Error'); }
 });
@@ -608,424 +646,8 @@ app.post('/settings', async (req, res) => {
     }
 });
 
-// ========== IMPORT/EXPORT ENDPOINTS ==========
-// Farm admins only, and always limited to the farm that is open.
-const farmOnly = (req, res, next) => {
-    if (!req.communityId) return res.status(400).json({ error: 'Choose a farm first' });
-    req.farm = { community: getCommunityFilter(req).community };
-    next();
-};
-app.use(['/export', '/import'], isAdmin, farmOnly);
-
-// Export all data (settings, cows, bulls, calves, history)
-app.get('/export/all', async (req, res) => {
-    try {
-        const [settings, cows, bulls, calves, inseminations, confirmations, audits] = await Promise.all([
-            Settings.findOne(req.farm).lean(),
-            Cow.find(req.farm).lean(),
-            Bull.find(req.farm).lean(),
-            Calf.find(req.farm).lean(),
-            Insemination.find(req.farm).lean(),
-            Confirmation.find(req.farm).lean(),
-            Audit.find(req.farm).lean(),
-        ]);
-        
-        // Embed inseminations, audits, and confirmations within each cow
-        const cowsWithHistory = cows.map(cow => {
-            const cowIdStr = String(cow._id);
-            return {
-                ...cow,
-                _inseminations: inseminations.filter(i => String(i.cowId) === cowIdStr),
-                _audits: audits.filter(a => String(a.cowId) === cowIdStr),
-                _confirmations: confirmations.filter(c => c.entityType === 'cow' && String(c.entityId) === cowIdStr),
-            };
-        });
-        
-        // Embed confirmations within each bull
-        const bullsWithHistory = bulls.map(bull => {
-            const bullIdStr = String(bull._id);
-            return {
-                ...bull,
-                _confirmations: confirmations.filter(c => c.entityType === 'bull' && String(c.entityId) === bullIdStr),
-            };
-        });
-        
-        // Embed confirmations within each calf
-        const calvesWithHistory = calves.map(calf => {
-            const calfIdStr = String(calf._id);
-            return {
-                ...calf,
-                _confirmations: confirmations.filter(c => c.entityType === 'calf' && String(c.entityId) === calfIdStr),
-            };
-        });
-        
-        const exportData = {
-            version: '1.0',
-            exportedAt: new Date().toISOString(),
-            settings: settings || {},
-            cows: cowsWithHistory,
-            bulls: bullsWithHistory,
-            calves: calvesWithHistory,
-        };
-        res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="sweetcow-backup-${new Date().toISOString().slice(0,10)}.json"`);
-        res.json(exportData);
-    } catch (err) {
-        console.error('Export error:', err);
-        res.status(500).json({ error: 'Export failed' });
-    }
-});
-
-// Export settings only
-app.get('/export/settings', async (req, res) => {
-    try {
-        const settings = await Settings.findOne(req.farm).lean();
-        const exportData = {
-            version: '1.0',
-            exportedAt: new Date().toISOString(),
-            type: 'settings',
-            settings: settings || {},
-        };
-        res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="sweetcow-settings-${new Date().toISOString().slice(0,10)}.json"`);
-        res.json(exportData);
-    } catch (err) {
-        console.error('Export settings error:', err);
-        res.status(500).json({ error: 'Export failed' });
-    }
-});
-
-// Export cows with history
-app.get('/export/cows', async (req, res) => {
-    try {
-        const [cows, inseminations, audits, confirmations] = await Promise.all([
-            Cow.find(req.farm).lean(),
-            Insemination.find(req.farm).lean(),
-            Audit.find(req.farm).lean(),
-            Confirmation.find({ ...req.farm, entityType: 'cow' }).lean(),
-        ]);
-        // Map inseminations and audits to each cow
-        const cowsWithHistory = cows.map(cow => {
-            const cowIdStr = String(cow._id);
-            return {
-                ...cow,
-                _inseminations: inseminations.filter(i => String(i.cowId) === cowIdStr),
-                _audits: audits.filter(a => String(a.cowId) === cowIdStr),
-                _confirmations: confirmations.filter(c => String(c.entityId) === cowIdStr),
-            };
-        });
-        const exportData = {
-            version: '1.0',
-            exportedAt: new Date().toISOString(),
-            type: 'cows',
-            cows: cowsWithHistory,
-        };
-        res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="sweetcow-cows-${new Date().toISOString().slice(0,10)}.json"`);
-        res.json(exportData);
-    } catch (err) {
-        console.error('Export cows error:', err);
-        res.status(500).json({ error: 'Export failed' });
-    }
-});
-
-// Export bulls with history
-app.get('/export/bulls', async (req, res) => {
-    try {
-        const [bulls, confirmations] = await Promise.all([
-            Bull.find(req.farm).lean(),
-            Confirmation.find({ ...req.farm, entityType: 'bull' }).lean(),
-        ]);
-        const bullsWithHistory = bulls.map(bull => {
-            const bullIdStr = String(bull._id);
-            return {
-                ...bull,
-                _confirmations: confirmations.filter(c => String(c.entityId) === bullIdStr),
-            };
-        });
-        const exportData = {
-            version: '1.0',
-            exportedAt: new Date().toISOString(),
-            type: 'bulls',
-            bulls: bullsWithHistory,
-        };
-        res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="sweetcow-bulls-${new Date().toISOString().slice(0,10)}.json"`);
-        res.json(exportData);
-    } catch (err) {
-        console.error('Export bulls error:', err);
-        res.status(500).json({ error: 'Export failed' });
-    }
-});
-
-// Export calves with history
-app.get('/export/calves', async (req, res) => {
-    try {
-        const [calves, confirmations] = await Promise.all([
-            Calf.find(req.farm).lean(),
-            Confirmation.find({ ...req.farm, entityType: 'calf' }).lean(),
-        ]);
-        const calvesWithHistory = calves.map(calf => {
-            const calfIdStr = String(calf._id);
-            return {
-                ...calf,
-                _confirmations: confirmations.filter(c => String(c.entityId) === calfIdStr),
-            };
-        });
-        const exportData = {
-            version: '1.0',
-            exportedAt: new Date().toISOString(),
-            type: 'calves',
-            calves: calvesWithHistory,
-        };
-        res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', `attachment; filename="sweetcow-calves-${new Date().toISOString().slice(0,10)}.json"`);
-        res.json(exportData);
-    } catch (err) {
-        console.error('Export calves error:', err);
-        res.status(500).json({ error: 'Export failed' });
-    }
-});
-
-// Preview import to detect duplicates
-app.post('/import/preview', express.json({ limit: '50mb' }), async (req, res) => {
-    try {
-        const data = req.body;
-        if (!data || !data.version) {
-            return res.status(400).json({ error: 'Invalid import file format' });
-        }
-        const result = { settings: null, cows: [], bulls: [], calves: [] };
-        
-        // Check settings
-        if (data.settings && Object.keys(data.settings).length > 0) {
-            const existing = await Settings.findOne(req.farm).lean();
-            result.settings = { incoming: data.settings, existing: existing || null, hasConflict: !!existing };
-        }
-        
-        // Check cows (match by cowNumber)
-        if (data.cows && data.cows.length > 0) {
-            const existingCows = await Cow.find(req.farm).lean();
-            const existingByNumber = new Map(existingCows.filter(c => c.cowNumber).map(c => [c.cowNumber, c]));
-            for (const cow of data.cows) {
-                const existing = cow.cowNumber ? existingByNumber.get(cow.cowNumber) : null;
-                result.cows.push({
-                    incoming: cow,
-                    existing: existing || null,
-                    hasConflict: !!existing,
-                    identifier: cow.cowNumber || cow.cowName || 'Unknown Cow',
-                });
-            }
-        }
-        
-        // Check bulls (match by bullNumber)
-        if (data.bulls && data.bulls.length > 0) {
-            const existingBulls = await Bull.find(req.farm).lean();
-            const existingByNumber = new Map(existingBulls.filter(b => b.bullNumber).map(b => [b.bullNumber, b]));
-            for (const bull of data.bulls) {
-                const existing = bull.bullNumber ? existingByNumber.get(bull.bullNumber) : null;
-                result.bulls.push({
-                    incoming: bull,
-                    existing: existing || null,
-                    hasConflict: !!existing,
-                    identifier: bull.bullNumber || bull.bullName || 'Unknown Bull',
-                });
-            }
-        }
-        
-        // Check calves (match by calfName + birthDate)
-        if (data.calves && data.calves.length > 0) {
-            const existingCalves = await Calf.find(req.farm).lean();
-            const existingByKey = new Map(existingCalves.map(c => {
-                const key = `${c.calfName || ''}_${c.birthDate ? new Date(c.birthDate).toISOString().slice(0,10) : ''}`;
-                return [key, c];
-            }));
-            for (const calf of data.calves) {
-                const key = `${calf.calfName || ''}_${calf.birthDate ? new Date(calf.birthDate).toISOString().slice(0,10) : ''}`;
-                const existing = existingByKey.get(key);
-                result.calves.push({
-                    incoming: calf,
-                    existing: existing || null,
-                    hasConflict: !!existing,
-                    identifier: calf.calfName || 'Unknown Calf',
-                });
-            }
-        }
-        
-        res.json(result);
-    } catch (err) {
-        console.error('Import preview error:', err);
-        res.status(500).json({ error: 'Preview failed' });
-    }
-});
-
-// Execute import with decisions
-app.post('/import/execute', express.json({ limit: '50mb' }), async (req, res) => {
-    try {
-        const { data, decisions } = req.body;
-        // decisions: { settings: 'skip'|'replace', cows: { [identifier]: 'skip'|'replace' }, bulls: {...}, calves: {...} }
-        if (!data || !data.version) {
-            return res.status(400).json({ error: 'Invalid import data' });
-        }
-        
-        const t = await track(req, [Settings, Cow, Bull, Calf, Insemination, Audit].map(M => [M, req.farm]));
-        const stats = { settings: false, cows: { added: 0, replaced: 0, skipped: 0 }, bulls: { added: 0, replaced: 0, skipped: 0 }, calves: { added: 0, replaced: 0, skipped: 0 } };
-        
-        // Import settings
-        if (data.settings && Object.keys(data.settings).length > 0) {
-            const settingsDecision = decisions?.settings || 'skip';
-            if (settingsDecision === 'replace') {
-                const { _id, __v, community, ...settingsData } = data.settings;
-                await Settings.findOneAndUpdate(req.farm, { ...settingsData, ...req.farm }, { upsert: true });
-                stats.settings = true;
-            }
-        }
-        
-        // Import cows
-        if (data.cows && data.cows.length > 0) {
-            const existingCows = await Cow.find(req.farm).lean();
-            const existingByNumber = new Map(existingCows.filter(c => c.cowNumber).map(c => [c.cowNumber, c]));
-            
-            for (const cowData of data.cows) {
-                const identifier = cowData.cowNumber || cowData.cowName || 'Unknown Cow';
-                const decision = decisions?.cows?.[identifier] || 'add';
-                const existing = cowData.cowNumber ? existingByNumber.get(cowData.cowNumber) : null;
-                
-                // Extract embedded history
-                const { _id, __v, _inseminations, _audits, _confirmations, ...cowRest } = cowData;
-                const cowFields = { ...cowRest, ...req.farm };
-                
-                if (existing) {
-                    if (decision === 'replace') {
-                        const updated = await Cow.findByIdAndUpdate(existing._id, cowFields, { returnDocument: 'after' });
-                        // Import related history for this cow
-                        if (_inseminations && _inseminations.length > 0) {
-                            await Insemination.deleteMany({ cowId: updated._id });
-                            for (const insem of _inseminations) {
-                                const { _id: iid, __v: iv, ...insemData } = insem;
-                                await Insemination.create({ ...insemData, ...req.farm, cowId: updated._id });
-                            }
-                        }
-                        // Import audits
-                        if (_audits && _audits.length > 0) {
-                            await Audit.deleteMany({ cowId: updated._id });
-                            for (const audit of _audits) {
-                                const { _id: aid, __v: av, ...auditData } = audit;
-                                await Audit.create({ ...auditData, ...req.farm, cowId: updated._id });
-                            }
-                        }
-                        stats.cows.replaced++;
-                    } else {
-                        stats.cows.skipped++;
-                    }
-                } else {
-                    const created = await Cow.create(cowFields);
-                    // Import related history
-                    if (_inseminations && _inseminations.length > 0) {
-                        for (const insem of _inseminations) {
-                            const { _id: iid, __v: iv, cowId: oldCowId, ...insemData } = insem;
-                            await Insemination.create({ ...insemData, ...req.farm, cowId: created._id });
-                        }
-                    }
-                    // Import audits
-                    if (_audits && _audits.length > 0) {
-                        for (const audit of _audits) {
-                            const { _id: aid, __v: av, cowId: oldCowId, ...auditData } = audit;
-                            await Audit.create({ ...auditData, ...req.farm, cowId: created._id });
-                        }
-                    }
-                    stats.cows.added++;
-                }
-            }
-        }
-        
-        // Import bulls
-        if (data.bulls && data.bulls.length > 0) {
-            const existingBulls = await Bull.find(req.farm).lean();
-            const existingByNumber = new Map(existingBulls.filter(b => b.bullNumber).map(b => [b.bullNumber, b]));
-            
-            for (const bullData of data.bulls) {
-                const identifier = bullData.bullNumber || bullData.bullName || 'Unknown Bull';
-                const decision = decisions?.bulls?.[identifier] || 'add';
-                const existing = bullData.bullNumber ? existingByNumber.get(bullData.bullNumber) : null;
-                
-                const { _id, __v, _confirmations, ...bullRest } = bullData;
-                const bullFields = { ...bullRest, ...req.farm };
-                
-                if (existing) {
-                    if (decision === 'replace') {
-                        await Bull.findByIdAndUpdate(existing._id, bullFields);
-                        stats.bulls.replaced++;
-                    } else {
-                        stats.bulls.skipped++;
-                    }
-                } else {
-                    await Bull.create(bullFields);
-                    stats.bulls.added++;
-                }
-            }
-        }
-        
-        // Import calves
-        if (data.calves && data.calves.length > 0) {
-            const existingCalves = await Calf.find(req.farm).lean();
-            const existingByKey = new Map(existingCalves.map(c => {
-                const key = `${c.calfName || ''}_${c.birthDate ? new Date(c.birthDate).toISOString().slice(0,10) : ''}`;
-                return [key, c];
-            }));
-            
-            for (const calfData of data.calves) {
-                const identifier = calfData.calfName || 'Unknown Calf';
-                const decision = decisions?.calves?.[identifier] || 'add';
-                const key = `${calfData.calfName || ''}_${calfData.birthDate ? new Date(calfData.birthDate).toISOString().slice(0,10) : ''}`;
-                const existing = existingByKey.get(key);
-                
-                const { _id, __v, _confirmations, ...calfRest } = calfData;
-                const calfFields = { ...calfRest, ...req.farm };
-                
-                if (existing) {
-                    if (decision === 'replace') {
-                        await Calf.findByIdAndUpdate(existing._id, calfFields);
-                        stats.calves.replaced++;
-                    } else {
-                        stats.calves.skipped++;
-                    }
-                } else {
-                    await Calf.create(calfFields);
-                    stats.calves.added++;
-                }
-            }
-        }
-        
-        // Handle legacy format: root-level inseminations array (for backward compatibility)
-        if (data.inseminations && Array.isArray(data.inseminations) && data.inseminations.length > 0) {
-            // Map old cow IDs to new cow IDs based on cowNumber
-            const allCows = await Cow.find(req.farm).lean();
-            const cowByNumber = new Map(allCows.filter(c => c.cowNumber).map(c => [c.cowNumber, c]));
-            
-            for (const insemData of data.inseminations) {
-                // Try to find the cow this insemination belongs to
-                // First check if cow was imported and we can find it by old cowId reference
-                const cowIdStr = insemData.cowId ? String(insemData.cowId) : null;
-                const matchingCowInImport = data.cows?.find(c => String(c._id) === cowIdStr);
-                const targetCowNumber = matchingCowInImport?.cowNumber;
-                const targetCow = targetCowNumber ? cowByNumber.get(targetCowNumber) : null;
-                
-                if (targetCow) {
-                    const { _id, __v, cowId, ...insemFields } = insemData;
-                    await Insemination.create({ ...insemFields, ...req.farm, cowId: targetCow._id });
-                }
-            }
-        }
-        
-        await t.save('import', 'Imported a backup file', { link: '/community/data' });
-        res.json({ success: true, stats });
-    } catch (err) {
-        console.error('Import execute error:', err);
-        res.status(500).json({ error: 'Import failed: ' + err.message });
-    }
-});
-
-// ========== END IMPORT/EXPORT ==========
+// Older download addresses still work. Import and export live in lib/backup.js (page: /community/data).
+app.get('/export/:type', isAdmin, require('./lib/backup').download);
 
 // Route for Cattle Registry
 app.get('/cattle-registry', async (req, res) => {
@@ -1051,14 +673,15 @@ app.get('/cattle-viewer', async (req, res) => {
     try {
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
-        const [cows, calves, bulls, settings, insems] = await Promise.all([
+        const [cows, calves, bulls, settings, insems, confirmations] = await Promise.all([
             Cow.find({ ...communityFilter, ...inHerd }).lean(),
             Calf.find({ ...communityFilter, ...currentCalf }).lean(),
             Bull.find({ ...communityFilter, ...inHerd }).lean(),
             cattleSettings.loadSettings(req, communityFilter),
             Insemination.find(communityFilter).lean(),
+            Confirmation.find({ ...communityFilter, undone: { $ne: true } }).lean(),
         ]);
-        res.render('cattle-viewer', { title: 'Cattle Viewer', cows, calves, bulls, settings, inseminations: insems });
+        res.render('cattle-viewer', { title: 'Cattle Viewer', cows, calves, bulls, settings, inseminations: insems, alerts: activeAlerts({ cows, calves, settings, insems, confirmations }) });
     } catch (err) {
         console.error('Error loading Cattle Viewer:', err);
         res.status(500).send('Internal Server Error');
@@ -1088,7 +711,12 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({ storage, fileFilter, limits: { fileSize: 5 * 1024 * 1024 } });
 
 // Upload profile image and update entity
-app.post('/profile/:type/:id/upload-image', upload.single('image'), async (req, res) => {
+// A photo that is too big or not a picture gets a clear answer instead of an error page
+const photo = (req, res, next) => upload.single('image')(req, res, err => err
+    ? res.status(400).send(err.code === 'LIMIT_FILE_SIZE' ? 'The photo is too big. The limit is 5 MB.' : 'Please choose a picture: JPG, PNG, GIF or WebP.')
+    : next());
+
+app.post('/profile/:type/:id/upload-image', photo, async (req, res) => {
     try {
         const { type, id } = req.params;
         if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
@@ -1124,7 +752,7 @@ app.get('/profile/cow/:id', async (req,res)=>{
             cattleSettings.loadSettings(req, communityFilter),
             Insemination.find({ cowId: req.params.id, ...communityFilter }).lean()
         ]);
-        if (!cow) return res.status(404).send('Cow not found');
+        if (!cow) return res.status(404).render('error', { title: 'Not registered', error: { status: 404 }, message: 'This cow could not be found.' });
         const repro = buildPregnancyInfo(cow, settings, insems);
         res.render('profile-cow', { title:'Cow Profile', cow, settings, insems, repro, override: !!req.session.cowOverride });
     } catch (err){
@@ -1175,8 +803,9 @@ app.get('/cow/:id/losses', async (req,res)=>{
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const cow = await Cow.findOne({ _id: id, ...communityFilter }).lean(); if(!cow) return res.status(404).json({ error:'Cow not found' });
-        const calves = await Calf.find({ motherCowNumber: cow.cowNumber, status: { $in:['miscarriage','died'] }, ...communityFilter }).sort({ birthDate:-1 }).lean();
-        res.json({ items: calves.map(c=> ({ id:String(c._id), name:c.calfName, status:c.status, birthDate:c.birthDate })) });
+        const calves = !cow.cowNumber ? [] : await Calf.find({ motherCowNumber: cow.cowNumber, status: { $in:['miscarriage','died'] }, ...communityFilter }).sort({ birthDate:-1 }).lean();
+        const unnamed = await lossesWithoutCalf({ cowId: id, ...communityFilter });
+        res.json({ items: [...calves.map(c=> ({ id:String(c._id), name:c.calfName, status:c.status, birthDate:c.birthDate })), ...unnamed] });
     }catch(err){ console.error('Cow losses error:', err); res.status(500).json({ error:'Internal Server Error' }); }
 });
 
@@ -1185,7 +814,7 @@ app.get('/profile/bull/:id', async (req,res)=>{
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const bull = await Bull.findOne({ _id: req.params.id, ...communityFilter }).lean();
-        if (!bull) return res.status(404).send('Bull not found');
+        if (!bull) return res.status(404).render('error', { title: 'Not registered', error: { status: 404 }, message: 'This bull could not be found.' });
         res.render('profile-bull', { title:'Bull Profile', bull });
     } catch (err){ console.error(err); res.status(500).send('Internal Server Error'); }
 });
@@ -1237,7 +866,7 @@ app.get('/profile/cow/number/:number', async (req,res)=>{
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const cow = await Cow.findOne({ cowNumber: req.params.number, ...communityFilter }).lean();
-        if (!cow) return res.status(404).send('Cow not found');
+        if (!cow) return res.status(404).render('error', { title: 'Not registered', error: { status: 404 }, message: `No cow with number ${req.params.number} is registered in this farm.` });
         const [settings, insems] = await Promise.all([
             cattleSettings.loadSettings(req, communityFilter),
             Insemination.find({ cowId: cow._id, ...communityFilter }).lean()
@@ -1253,7 +882,7 @@ app.get('/profile/bull/number/:number', async (req,res)=>{
         // Apply community filter for data isolation
         const communityFilter = getCommunityFilter(req);
         const bull = await Bull.findOne({ bullNumber: req.params.number, ...communityFilter }).lean();
-        if (!bull) return res.status(404).send('Bull not found');
+        if (!bull) return res.status(404).render('error', { title: 'Not registered', error: { status: 404 }, message: `No bull with number ${req.params.number} is registered in this farm.` });
         res.render('profile-bull', { title:'Bull Profile', bull });
     } catch (err){ console.error(err); res.status(500).send('Internal Server Error'); }
 });
@@ -1615,7 +1244,7 @@ app.post('/cow/:id/calving', async (req,res)=>{
                 calf = await Calf.findByIdAndUpdate(calf._id, { notes: merged }, { returnDocument: 'after' }).lean();
             }
         }
-        const audit = await Audit.create({ cowId:id, action:'cow.calving.set', actor:'override', payload:{ from: prev?.lastCalving || null, to: d, notes: notes||'', calfId: calf? calf._id : null }, community: req.communityId || null });
+        const audit = await Audit.create({ cowId:id, action:'cow.calving.set', actor:'override', payload:{ from: prev?.lastCalving || null, to: d, notes: notes||'', calfId: calf? calf._id : null, ...(!calf && ['died','miscarriage'].includes(status) ? { outcome: status } : {}) }, community: req.communityId || null });
         await t.save('calving.set', calf ? `Recorded calving of ${nameOf('cow', updated)} and calf ${nameOf('calf', calf)}` : `Set last calving of ${nameOf('cow', updated)}`, { link:`/profile/cow/${id}` });
         res.json({ cow: updated, auditId: audit._id, calf: calf });
     } catch(err){ console.error('Calving record error:', err); res.status(500).json({ error:'Internal Server Error' }); }

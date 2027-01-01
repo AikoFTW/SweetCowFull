@@ -28,10 +28,10 @@
         <div class="row" style="font-weight:600;">Birth Date</div>
         <div class="row" style="font-weight:600;">Mother</div>
         <% losses.forEach(function(l){ %>
-          <div class="row"><a href="/profile/calf/<%= l.id %>"><%= l.name || ('Calf '+ l.id.slice(-4)) %></a></div>
+          <div class="row"><% if (l.id) { %><a href="/profile/calf/<%= l.id %>"><%= l.name || ('Calf '+ l.id.slice(-4)) %></a><% } else { %>No calf record<% } %><% if (l.notes) { %><div style="font-size:.85rem;color:#5c6670;white-space:pre-line;overflow-wrap:anywhere;"><%= l.notes %></div><% } %></div>
           <div class="row"><span class="tag <%= l.status %>"><%= l.status.charAt(0).toUpperCase()+l.status.slice(1) %></span></div>
           <div class="row"><%= l.birthDate ? fmtDay(l.birthDate) : '—' %></div>
-          <div class="row"><% if (l.motherNumber) { %><a href="/profile/cow/number/<%= l.motherNumber %>"><%= l.motherName || l.motherNumber %></a><% } else { %>—<% } %></div>
+          <div class="row"><% if (l.motherId) { %><a href="/profile/cow/<%= l.motherId %>"><%= l.motherName || l.motherNumber || 'Cow' %></a><% } else if (l.motherNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(l.motherNumber) %>"><%= l.motherName || l.motherNumber %></a><% } else { %>—<% } %></div>
         <% }) %>
       </div>
     <% } %>

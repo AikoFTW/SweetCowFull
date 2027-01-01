@@ -24,6 +24,7 @@
     const item = el('div', { class: `ft-toast ${type}` }, el('span', { text: message }));
     const close = () => { item.classList.remove('in'); setTimeout(() => item.remove(), 200); };
     if (action) item.append(el('button', { type: 'button', text: action.label, onclick: () => { close(); action.run(); } }));
+    item.addEventListener('click', close); // tap to put it away
     toastBox().append(item);
     requestAnimationFrame(() => item.classList.add('in'));
     setTimeout(close, ms || (action ? 9000 : type === 'error' ? 6000 : 3000));

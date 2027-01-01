@@ -250,3 +250,12 @@ For production, ensure strong session secrets and use HTTPS.
 ## Family tree
 
 `lib/family.js` finds all relatives; `public/js/family-tree.js` draws them on the cow, bull and calf pages. Parents are matched by number, then by name.
+
+## Import and export
+
+- One engine, `lib/backup.js`, serves the Import/Export page (`/community/data`). Farm admins only, own farm only.
+- The fields come from the models, so a new field in a model is exported and imported without more work.
+- Importing checks the whole file first. Lines that cannot be used are listed and left out; the rest is saved and can be undone in History.
+- "Replace" makes an animal exactly as it is in the file. Older export files still work.
+- Photos are saved as links. To move to another server, copy `public/uploads` as well.
+- Large files need a large enough `client_max_body_size` in nginx.

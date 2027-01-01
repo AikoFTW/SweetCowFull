@@ -341,7 +341,7 @@ a.btn{ text-decoration:none; display:inline-block; }
 .content{ animation:ft-in .18s ease; }
 @keyframes ft-in{ from{ opacity:0; } }
 @media (max-width:860px){ .grid-two, .grid-three{ grid-template-columns:1fr !important; } }
-@media (max-width:640px){ .topbar .top-title{ display:none; } #ft-toasts{ left:12px; right:12px; max-width:none; } .kv{ grid-template-columns:1fr !important; gap:4px !important; } .kv label{ margin-top:8px; } }
+@media (max-width:640px){ .topbar .top-title{ display:none; } #ft-toasts{ left:12px; right:12px; top:12px; bottom:auto; max-width:none; } /* at the top, so they never cover a Save button */ .kv{ grid-template-columns:1fr !important; gap:4px !important; } .kv label{ margin-top:8px; } }
 @media (prefers-reduced-motion: reduce){ *, *::before, *::after{ animation-duration:.01ms !important; transition-duration:.01ms !important; scroll-behavior:auto !important; } }
 
 [id]{ scroll-margin-top:120px; }
@@ -384,3 +384,9 @@ a.btn{ text-decoration:none; display:inline-block; }
 .family-tree.full .tree-view{ flex:1; height:auto; min-height:0; }
 .nav-badge{ padding:1px 8px; border-radius:999px; background:#b45309; color:#fff; font-size:.75rem; font-weight:700; }
 .status-actions form{ margin:0; }
+.done-btn{ margin-left:auto; flex:none; min-height:36px; padding:6px 14px; background:var(--green-700); color:#fff; }
+.done-btn:disabled{ opacity:.55; cursor:default; }
+[id="v-notes"]{ white-space:pre-line; overflow-wrap:anywhere; }
+#weekGrid .done-btn{ align-self:flex-start; margin:6px 0 0; }
+/* Wide tables scroll inside themselves on a phone, not the whole page */
+@media (max-width:768px){ .data-table{ display:block; overflow-x:auto; } }

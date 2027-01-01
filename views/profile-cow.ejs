@@ -80,7 +80,7 @@
           <label>Cow Name:</label><input name="registeringName" value="<%= cow.cowName || '' %>">
           <label>Cow Race:</label><input name="registeringRace" value="<%= cow.race || '' %>">
           <label>Date of Birth:</label><input type="date" name="dob" value="<%= cow.dob ? new Date(cow.dob).toISOString().slice(0,10) : '' %>">
-          <label>Notes:</label><input name="notes" value="<%= cow.notes || '' %>">
+          <label>Notes:</label><textarea name="notes" rows="4"><%= cow.notes || '' %></textarea>
           <input type="hidden" name="type" value="cow">
           <input type="hidden" name="id" value="<%= cow._id %>">
         </form>
@@ -517,7 +517,7 @@
               type: 'loss',
               at: c.birthDate || new Date(),
               text: `${fmt(c.birthDate)} — Loss: ${(c.name||'Unnamed')} (${cap(c.status||'')})`,
-              link: '/profile/calf/'+c.id,
+              link: c.id ? '/profile/calf/'+c.id : null,
             })),
           ].sort((a,b)=> new Date(b.at) - new Date(a.at));
           if(!merged.length){ container.innerHTML = '<div style="opacity:.6;font-size:.8rem;">No history recorded</div>'; return; }
@@ -682,7 +682,7 @@
       const failBtn=document.getElementById('failPregBtn'); if(failBtn && latestId){ failBtn.onclick= async ()=>{ if(!(await showConfirm('Mark latest attempt as failed?',{title:'Mark Failed'}))) return; try{ await postJSON('/cow/'+cowId+'/insemination/'+latestId+'/fail',{}); showToast('Attempt marked failed'); setTimeout(()=>location.reload(),700); }catch(e){ showToast('Fail action error: '+e.message); } }; }
       const calvingBtn=document.getElementById('recordCalvingBtn'); if(calvingBtn){ calvingBtn.onclick= async ()=>{ if(!(await showConfirm('Record calving and reset cycle? You can add birth notes and calf details next.',{title:'Record Calving'}))) return; try{ const date=document.getElementById('calvingDate').value; // Build a quick overlay form for birth commentary + calf profile
         const wrap=document.createElement('div'); wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1300;display:flex;align-items:center;justify-content:center;padding:20px;';
-        const box=document.createElement('div'); box.style.cssText='background:#fff;border-radius:14px;max-width:640px;width:100%;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 6px 24px rgba(0,0,0,.15)';
+        const box=document.createElement('div'); box.style.cssText='background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:100%;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 6px 24px rgba(0,0,0,.15)';
         box.innerHTML = '<h3 style="margin:0;font-size:1.1rem;color:#0f5132;">Birth Details</h3>'+
           '<div style="display:flex;flex-direction:column;gap:6px;">'+
             '<label style="font-size:.78rem;font-weight:600;">Birth Commentary</label>'+
@@ -790,7 +790,7 @@
             const motherCowNumber = (birthMotherNo && birthMotherNo.value.trim()) || '';
             const sireBullNumber = (birthSireNo && birthSireNo.value.trim()) || '';
             const resp = await postJSON('/cow/'+cowId+'/calving',{date, birthDate, notes: sendNotes, calfName, calfBreed, gender, status, motherCowNumber, sireBullNumber, calfGeneralNotes});
-            const aid = resp && resp.auditId; wrap.remove(); showToast('Calving recorded; Calf profile created'); setTimeout(()=>location.reload(), aid? 1800:700);
+            const aid = resp && resp.auditId; wrap.remove(); showToast(gender ? 'Calving recorded; Calf profile created' : 'Calving recorded'); setTimeout(()=>location.reload(), aid? 1800:700);
           }catch(e){ showToast('Save failed: '+e.message); }
         };
       }catch(e){ showToast('Save failed: '+e.message); } }; }

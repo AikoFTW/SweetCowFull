@@ -8,6 +8,16 @@
 </head>
 <body>
     <%- include('partials/header') %>
+    <%
+      // Reminder icons, the same reminders as on the home page
+      const ALERT = { calving:['🐄','Calving'], pregnancyCheck:['🩺','Pregnancy check'], insemination:['💉','Ready to inseminate'], dryOff:['💧','Dry-off'], changeFeed:['🌾','Change feed'], weaning:['🍼','Weaning'], graduation:['🎓','Graduation'] };
+      const alertsOf = a => (alerts[String(a._id)] || []).filter(x => ALERT[x.type]);
+      const alertText = x => ALERT[x.type][1] + ': ' + (x.type === 'insemination' ? 'since ' : x.late ? 'was due ' : 'due ') + fmtDay(x.when);
+      const alertIcons = a => { const l = alertsOf(a); return !l.length ? '' : '<div class="alert-icons">' + l.map(x => `<button type="button" class="alert-icon${x.late ? ' late' : ''}" data-alert-text="${alertText(x)}" title="${alertText(x)}" aria-label="${alertText(x)}">${ALERT[x.type][0]}</button>`).join('') + '</div>'; };
+      const day = d => d ? new Date(d).toISOString().slice(0,10) : '';
+      const shownTypes = Object.keys(ALERT).filter(t => Object.values(alerts).some(l => l.some(x => x.type === t)));
+      const anyLate = Object.values(alerts).some(l => l.some(x => x.late));
+    %>
 
 
         <main class="content">
@@ -16,16 +26,35 @@
 
                 <section style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
                     <button class="btn btn-cows" style="padding:6px 10px;background:#198754;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('cows-grid')">Cows</button>
-                    <button class="btn btn-bulls" style="padding:6px 10px;background:#6f42c1;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('bulls-grid')">Bulls</button>
+                    <button class="btn btn-bulls" style="padding:6px 10px;background:#6f42c1;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('bulls-heading')">Bulls</button>
                     <button class="btn btn-calves" style="padding:6px 10px;background:#ff9800;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('calves-grid')">Calves</button>
                 </section>
+                <div class="viewer-tools">
+                    <label for="viewerSort">Sort by</label>
+                    <select id="viewerSort">
+                        <option value="">Order added</option>
+                        <option value="name">Name A–Z</option>
+                        <option value="name-desc">Name Z–A</option>
+                        <option value="number">Number, low to high</option>
+                        <option value="number-desc">Number, high to low</option>
+                        <option value="alerts">Alerts first</option>
+                        <option value="young">Youngest first</option>
+                        <option value="old">Oldest first</option>
+                    </select>
+                    <% if (shownTypes.length) { %>
+                    <div class="alert-key">
+                        <% shownTypes.forEach(t => { %><span><i class="alert-icon"><%= ALERT[t][0] %></i><%= ALERT[t][1] %></span><% }) %>
+                        <% if (anyLate) { %><span><i class="alert-icon late"></i>Late</span><% } %>
+                    </div>
+                    <% } %>
+                </div>
 
                 <!-- Cows -->
                 <h2 style="margin-top:20px;">Cows</h2>
                         <div id="cows-grid" class="profile-grid">
                     <% if (cows && cows.length) { %>
                         <% cows.forEach(cow => { %>
-                                    <div class="profile-card" data-type="cow" data-id="<%= cow._id %>" data-last-calving="<%= cow.lastCalving ? new Date(cow.lastCalving).toISOString().slice(0,10) : '' %>" data-dob="<%= cow.dob ? new Date(cow.dob).toISOString().slice(0,10) : '' %>" onclick="location.href='/profile/cow/<%= cow._id %>'">
+                                    <div class="profile-card" data-type="cow" data-id="<%= cow._id %>" data-name="<%= cow.cowName || '' %>" data-number="<%= cow.cowNumber || '' %>" data-dob="<%= day(cow.dob) %>" data-alerts="<%= alertsOf(cow).length %>" data-late="<%= alertsOf(cow).filter(x => x.late).length %>" data-last-calving="<%= cow.lastCalving ? new Date(cow.lastCalving).toISOString().slice(0,10) : '' %>"  onclick="location.href='/profile/cow/<%= cow._id %>'">
                                                 <div class="pfp" aria-hidden="true">
                                                     <% if (cow.profileImageUrl) { %>
                                                         <img src="<%= cow.profileImageUrl %>" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />
@@ -39,6 +68,7 @@
                                     <div class="name"><%= cow.cowName || 'Unnamed Cow' %></div>
                                     <div class="meta">#<%= cow.cowNumber || 'N/A' %> • <%= cow.race || 'Breed N/A' %></div>
                                     <% if (cow.dob) { %><div class="sub">DOB: <%= fmtDay(cow.dob) %></div><% } %>
+                                    <%- alertIcons(cow) %>
                                 </div>
                                                 <div class="actions" style="display:none;"></div>
                             </div>
@@ -49,7 +79,7 @@
                 </div>
 
                 <!-- Bulls -->
-                <h2 style="margin-top:20px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Bulls</h2>
+                <h2 id="bulls-heading" style="margin-top:20px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Bulls</h2>
                 <div class="bull-tabs" style="margin-bottom:10px;">
                     <button id="tab-view-bulls-herd" type="button" class="bull-tab herd active">Herd Bulls</button>
                     <button id="tab-view-bulls-ai" type="button" class="bull-tab ai">Insemination Bulls</button>
@@ -57,7 +87,7 @@
                 <div id="bulls-grid-herd" class="profile-grid">
                     <% if (bulls && bulls.filter(b=>!b.isInsemination).length) { %>
                         <% bulls.filter(b=>!b.isInsemination).forEach(bull => { %>
-                            <div class="profile-card" data-type="bull" data-id="<%= bull._id %>" onclick="location.href='/profile/bull/<%= bull._id %>'">
+                            <div class="profile-card" data-type="bull" data-id="<%= bull._id %>" data-name="<%= bull.bullName || '' %>" data-number="<%= bull.bullNumber || '' %>" data-dob="<%= day(bull.dob) %>" data-alerts="<%= alertsOf(bull).length %>" data-late="<%= alertsOf(bull).filter(x => x.late).length %>" onclick="location.href='/profile/bull/<%= bull._id %>'">
                                                 <div class="pfp" aria-hidden="true">
                                                     <% if (bull.profileImageUrl) { %>
                                                         <img src="<%= bull.profileImageUrl %>" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />
@@ -83,7 +113,7 @@
                 <div id="bulls-grid-ai" class="profile-grid" style="display:none;">
                     <% if (bulls && bulls.filter(b=>b.isInsemination).length) { %>
                         <% bulls.filter(b=>b.isInsemination).forEach(bull => { %>
-                            <div class="profile-card" data-type="bull" data-id="<%= bull._id %>" onclick="location.href='/profile/bull/<%= bull._id %>'">
+                            <div class="profile-card" data-type="bull" data-id="<%= bull._id %>" data-name="<%= bull.bullName || '' %>" data-number="<%= bull.bullNumber || '' %>" data-dob="<%= day(bull.dob) %>" data-alerts="<%= alertsOf(bull).length %>" data-late="<%= alertsOf(bull).filter(x => x.late).length %>" onclick="location.href='/profile/bull/<%= bull._id %>'">
                                             <div class="pfp" aria-hidden="true">
                                                 <% if (bull.profileImageUrl) { %>
                                                     <img src="<%= bull.profileImageUrl %>" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />
@@ -110,7 +140,7 @@
                 <div id="calves-grid" class="profile-grid">
                     <% if (calves && calves.length) { %>
                         <% calves.forEach(calf => { %>
-                            <div class="profile-card" data-type="calf" data-id="<%= calf._id %>" onclick="location.href='/profile/calf/<%= calf._id %>'">
+                            <div class="profile-card" data-type="calf" data-id="<%= calf._id %>" data-name="<%= calf.calfName || '' %>" data-number="<%= '' || '' %>" data-dob="<%= day(calf.birthDate) %>" data-alerts="<%= alertsOf(calf).length %>" data-late="<%= alertsOf(calf).filter(x => x.late).length %>" onclick="location.href='/profile/calf/<%= calf._id %>'">
                                                 <div class="pfp" aria-hidden="true">
                                                     <% if (calf.profileImageUrl) { %>
                                                         <img src="<%= calf.profileImageUrl %>" alt="Profile" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" />
@@ -124,6 +154,7 @@
                                     <div class="name"><%= calf.calfName || 'Unnamed Calf' %></div>
                                     <div class="meta"><%= calf.calfBreed || 'Breed N/A' %> • <%= (calf.gender || '—').toUpperCase() %></div>
                                     <% if (calf.birthDate) { %><div class="sub">DOB: <%= fmtDay(calf.birthDate) %></div><% } %>
+                                    <%- alertIcons(calf) %>
                                 </div>
                                 <div class="actions" style="display:none;"></div>
                             </div>
@@ -147,6 +178,17 @@
             .profile-card .act { background:#0d6efd; color:#fff; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; }
             .profile-card .act.secondary { background:#20c997; }
             .empty { color:#6c757d; padding:10px 0; }
+            .viewer-tools { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:16px; }
+            .viewer-tools label { font-weight:600; margin:0; }
+            .viewer-tools select { width:auto; min-height:44px; padding:8px 12px; border:1px solid #ced4da; border-radius:8px; background:#fff; font:inherit; }
+            .alert-key { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.85rem; color:#495057; }
+            .alert-key span { display:inline-flex; align-items:center; gap:6px; }
+            .alert-icons { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+            .alert-icon { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; margin:0; border-radius:50%; border:2px solid #f0b429; background:#fff8e6; font-size:15px; line-height:1; font-style:normal; position:relative; }
+            button.alert-icon { cursor:pointer; }
+            button.alert-icon::after { content:''; position:absolute; inset:-7px -3px; } /* easier to tap */
+            .alert-icon.late { border-color:#d92d20; background:#fdeceb; }
+            .alert-key .alert-icon { width:24px; height:24px; font-size:12px; }
             /* Modal basics */
             .modal { position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display:none; }
             .modal .modal-content { background:#fff; margin: 10% auto; padding: 20px; border: 1px solid #888; border-radius: 8px; width: 90%; max-width: 560px; }
@@ -305,6 +347,36 @@
 
                         function addDays(date, days){ const d = new Date(date); d.setDate(d.getDate()+days); return d; }
                         function addMonths(date, months){ const d = new Date(date); d.setMonth(d.getMonth()+months); return d; }
+    </script>
+    <script>
+        // Reminder icons: tap one to read it (hovering shows the same text), the card itself still opens the profile
+        document.querySelectorAll('.alert-icons').forEach(box => box.addEventListener('click', e => {
+            e.stopPropagation();
+            const b = e.target.closest('[data-alert-text]');
+            if (b) FT.toast(b.closest('.profile-card').querySelector('.name').textContent + ' – ' + b.dataset.alertText);
+        }));
+
+        // Sorting: applies to cows, bulls and calves, and is remembered on this device
+        (function(){
+            const select = document.getElementById('viewerSort'), KEY = 'viewerSort';
+            const grids = [...document.querySelectorAll('.profile-grid')].map(grid => ({ grid, cards: [...grid.querySelectorAll('.profile-card')] }));
+            const text = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+            // Animals without the value always go last
+            const by = (key, dir) => (a, b) => { const x = a.dataset[key].trim(), y = b.dataset[key].trim(); return !x || !y ? !x - !y : text(x, y) * dir; };
+            const name = by('name', 1);
+            const orders = {
+                name, 'name-desc': by('name', -1), number: by('number', 1), 'number-desc': by('number', -1), young: by('dob', -1), old: by('dob', 1),
+                alerts: (a, b) => b.dataset.late - a.dataset.late || b.dataset.alerts - a.dataset.alerts,
+            };
+            function sort(){
+                const order = orders[select.value];
+                for (const { grid, cards } of grids) grid.append(...(order ? [...cards].sort((a, b) => order(a, b) || name(a, b)) : cards));
+            }
+            try { select.value = localStorage.getItem(KEY) || ''; } catch {}
+            if (select.selectedIndex < 0) select.value = '';
+            sort();
+            select.addEventListener('change', () => { try { localStorage.setItem(KEY, select.value); } catch {} sort(); });
+        })();
     </script>
     <script>
         // Viewer bulls tabs

@@ -57,7 +57,7 @@
         <label>Bull Name:</label><input name="registeringName" value="<%= bull.bullName || '' %>">
         <label>Bull Race:</label><input name="registeringRace" value="<%= bull.race || '' %>">
         <label>Date of Birth:</label><input type="date" name="dob" value="<%= bull.dob ? new Date(bull.dob).toISOString().slice(0,10) : '' %>">
-        <label>Notes:</label><input name="notes" value="<%= bull.notes || '' %>">
+        <label>Notes:</label><textarea name="notes" rows="4"><%= bull.notes || '' %></textarea>
         <input type="hidden" name="type" value="bull">
         <input type="hidden" name="id" value="<%= bull._id %>">
       </form>

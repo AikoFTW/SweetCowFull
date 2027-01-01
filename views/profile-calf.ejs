@@ -81,7 +81,7 @@
           <option value="male" <%= calf.gender==='male' ? 'selected' : '' %>>Male</option>
           <option value="female" <%= calf.gender==='female' ? 'selected' : '' %>>Female</option>
         </select>
-        <label>Notes:</label><input name="notes" value="<%= calf.notes || '' %>">
+        <label>Notes:</label><textarea name="notes" rows="4"><%= calf.notes || '' %></textarea>
         <input type="hidden" name="type" value="calf">
         <input type="hidden" name="id" value="<%= calf._id %>">
           </form>

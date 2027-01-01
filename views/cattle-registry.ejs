@@ -705,7 +705,7 @@
             if (type === 'cow') {
               formFields = `
                 <div class="form-grid">
-                  <label>Cow Number:</label><input id="registeringNumber" name="registeringNumber" value="${escapeHtml(data.cowNumber || '')}" required>
+                  <label>Cow Number:</label><input id="registeringNumber" name="registeringNumber" value="${escapeHtml(data.cowNumber || '')}" ${data.cowNumber ? 'required' : ''}>
                   <label>Cow Name:</label><input name="registeringName" value="${escapeHtml(data.cowName || '')}" required>
                   <label>Cow Breed:</label><input name="registeringRace" value="${escapeHtml(data.race || '')}" required>
                   <label>DOB:</label><input type="date" name="dob" value="${fmt(data.dob)}">
@@ -722,7 +722,7 @@
               if (data.isInsemination) {
                 formFields = `
                   <div class="form-grid">
-                    <label>Bull Number:</label><input id="registeringNumber" name="registeringNumber" value="${escapeHtml(data.bullNumber || '')}" required>
+                    <label>Bull Number:</label><input id="registeringNumber" name="registeringNumber" value="${escapeHtml(data.bullNumber || '')}" ${data.bullNumber ? 'required' : ''}>
                     <label>Bull Name:</label><input name="registeringName" value="${escapeHtml(data.bullName || '')}" required>
                     <label>Bull Breed:</label><input name="registeringRace" value="${escapeHtml(data.race || '')}" required>
                     <label>Notes:</label><textarea name="notes" rows="3">${escapeHtml(data.notes || '')}</textarea>
@@ -731,7 +731,7 @@
               } else {
                 formFields = `
                   <div class="form-grid">
-                    <label>Bull Number:</label><input id="registeringNumber" name="registeringNumber" value="${escapeHtml(data.bullNumber || '')}" required>
+                    <label>Bull Number:</label><input id="registeringNumber" name="registeringNumber" value="${escapeHtml(data.bullNumber || '')}" ${data.bullNumber ? 'required' : ''}>
                     <label>Bull Name:</label><input name="registeringName" value="${escapeHtml(data.bullName || '')}" required>
                     <label>Bull Breed:</label><input name="registeringRace" value="${escapeHtml(data.race || '')}" required>
                     <label>DOB:</label><input type="date" name="dob" value="${fmt(data.dob)}">
