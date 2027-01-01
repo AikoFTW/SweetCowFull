@@ -1,7 +1,7 @@
 <%# Family tree card. Needs: type, id %>
 <div class="card family-tree" style="grid-column:1 / -1; margin-top:16px;" data-url="/lineage/<%= type %>/<%= id %>">
   <div class="tree-head">
-    <div><strong>Family tree</strong> <small class="tree-count"></small></div>
+    <div><h2>Family tree</h2> <small class="tree-count"></small></div>
     <div class="tree-tools">
       <button type="button" class="btn muted" data-tree="who" hidden></button>
       <button type="button" class="btn muted" data-tree="reset">Re-arrange</button>
@@ -11,7 +11,8 @@
       <button type="button" class="btn primary" data-tree="full">Full screen</button>
     </div>
   </div>
-  <div class="tree-key"><span class="cow">Cow</span><span class="bull">Bull</span><span class="calf">Calf</span><span class="missing">Not in registry</span><small>Drag to move. Pinch or Ctrl + wheel to zoom. Press an animal to open it.</small></div>
+  <dl class="tree-kin"></dl>
+  <div class="tree-key"><span class="cow">Cow</span><span class="bull">Bull</span><span class="calf">Calf</span><span class="missing">Not in registry</span><span class="line mother">Mother</span><span class="line sire">Father</span><small>Drag to move. Pinch or Ctrl + wheel to zoom. Press an animal to open it.</small></div>
   <div class="tree-view"><p class="tree-msg">Loading the family tree…</p></div>
 </div>
 <script src="/js/family-tree.js"></script>

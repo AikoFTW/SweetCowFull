@@ -361,7 +361,7 @@ a.btn{ text-decoration:none; display:inline-block; }
 .tree-tools .btn{ padding:8px 12px; min-width:40px; }
 .tree-key{ display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap; margin-bottom:10px; font-size:.82rem; }
 .tree-key span::before{ content:""; display:inline-block; width:12px; height:12px; margin-right:6px; border-radius:4px; vertical-align:-1px; background:var(--tree-bg); border:1px solid var(--tree-ink); }
-.tree-view{ position:relative; height:clamp(340px, 62vh, 640px); overflow:hidden; border:1px solid #dfe9ec; border-radius:12px; background:#f7fafa; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+.tree-view{ position:relative; height:min(var(--tree-h, 640px), 640px, max(62vh, 340px)); overflow:hidden; border:1px solid #dfe9ec; border-radius:12px; background:#f7fafa; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
 .tree-view.dragging, .tree-view.dragging .tree-box{ cursor:grabbing; }
 .tree-msg{ padding:16px; color:#5c6b70; }
 .tree-stage{ position:absolute; left:0; top:0; transform-origin:0 0; }

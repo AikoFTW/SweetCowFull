@@ -1,6 +1,6 @@
 /* The look of every page. Loaded by the header, after each page's own styles, so the whole site stays the same.
    Change a colour here and it changes everywhere. */
-:root{ --green-700:#108044; --green-900:#0b3d26; --ground:#f0f5f1; --line:#d9e5dc; --ink:#10231a; --muted:#54665b; --soft:#e7f1ea; --tag:#ffd21f; --red:#b42318; --radius:12px; --shadow:none; --top:72px; --bar:0px; --nav:236px; }
+:root{ --green-700:#108044; --green-900:#0b3d26; --ground:#f0f5f1; --line:#d9e5dc; --ink:#10231a; --muted:#54665b; --soft:#e7f1ea; --tag:#ffd21f; --red:#b42318; --radius:16px; --shadow:none; --lift:0 1px 2px rgba(16,35,26,.05), 0 4px 14px rgba(16,35,26,.05); --top:72px; --bar:0px; --nav:236px; }
 html.in-farm{ --bar:50px; }
 
 /* ---- page */
@@ -41,7 +41,7 @@ footer{ margin-top:0; color:var(--muted); opacity:1; }
 }
 
 /* ---- boxes */
-.content .card, .content .section-card, .content .info-card, .content .form-card, .content .stat-card, .content .settings-nav, .content .settings-content{ border:1px solid var(--line); border-radius:var(--radius); box-shadow:none; }
+.content .card, .content .section-card, .content .info-card, .content .form-card, .content .stat-card, .content .settings-nav, .content .settings-content, .content .attention-card, .content .table-container{ border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--lift); }
 .content .card{ padding:20px; margin-bottom:20px; }
 .grid-two > .card, .grid-three > .card, .data-grid > .card{ margin-bottom:0; }
 .content .stats-grid{ gap:16px; margin-bottom:24px; }
@@ -54,6 +54,7 @@ footer{ margin-top:0; color:var(--muted); opacity:1; }
 .empty{ color:var(--muted); }
 
 /* ---- buttons: green does the main thing, white is everything else, red removes */
+.btn, .add-button, .content .search-container input[type="text"]{ border-radius:10px !important; }
 .btn, .add-button{ display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:40px; padding:8px 16px; margin:0; border:1px solid transparent; border-radius:8px; font-size:.92rem; font-weight:600; letter-spacing:0; line-height:1.2; text-decoration:none; cursor:pointer; transition:background .15s ease, border-color .15s ease; }
 .btn.primary, .add-button, .content .btn-export, .content .btn-browse, .content .btn.add-member{ background:var(--green-700); border-color:var(--green-700); color:#fff; }
 .btn.primary:hover, .add-button:hover{ background:#0c6a38; border-color:#0c6a38; }
@@ -140,3 +141,22 @@ a.btn{ display:inline-flex; }
 .ratio-segment.bulls, .ratio-legend-dot.bulls{ background:#7a4bd0 !important; }
 .ratio-segment.calves, .ratio-legend-dot.calves{ background:var(--tag) !important; }
 .content .gender-value{ color:var(--ink) !important; }
+
+/* ---- family tree */
+.tree-head h2{ display:inline; margin:0 6px 0 0; }
+.tree-kin{ margin:0 0 16px; }
+.tree-kin > div{ display:grid; grid-template-columns:200px minmax(0,1fr); gap:6px 16px; padding:10px 0; border-bottom:1px solid var(--line); }
+.tree-kin dt{ padding-top:5px; font-weight:600; }
+.tree-kin dd{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
+.kin{ display:inline-flex; align-items:baseline; gap:8px; max-width:100%; padding:5px 12px; border-radius:8px; background:var(--tree-bg); color:var(--tree-ink) !important; text-decoration:none; }
+.kin strong{ overflow-wrap:anywhere; }
+.kin small{ white-space:nowrap; }
+a.kin:hover{ box-shadow:inset 0 0 0 1.5px var(--tree-ink); }
+.kin.gone{ background:#eceff0; }
+.kin.missing{ --tree-bg:#fff; --tree-ink:#54665b; box-shadow:inset 0 0 0 1px #b9c6bd; }
+.kin-none{ color:var(--muted); }
+.tree-key .line::before{ width:18px; height:3px; border:0; border-radius:2px; vertical-align:4px; background:#3f9d72; }
+.tree-key .line.sire::before{ background:#8a63d2; }
+.tree-pack{ position:absolute; border-radius:16px; background:#e9f0eb; transition:opacity .15s ease; }
+.family-tree.full .tree-kin{ display:none; }
+@media (max-width:640px){ .tree-kin > div{ grid-template-columns:minmax(0,1fr); } .tree-kin dt{ padding:0; } .kin{ padding:8px 12px; } }
