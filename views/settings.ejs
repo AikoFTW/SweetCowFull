@@ -19,7 +19,7 @@
       <section class="card">
         <form action="/settings" method="POST">
           <%- include('partials/settings-fields', { list: fields.filter(f => f.personal), values: personal, base: farmResolved, baseName: 'Farm setting' }) %>
-          <button type="submit" class="btn primary" style="padding:12px 20px;">Save my settings</button>
+          <button type="submit" class="btn primary">Save my settings</button>
         </form>
       </section>
       <section class="card">

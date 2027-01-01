@@ -145,9 +145,17 @@
     // ---- menu
     const side = document.getElementById('sidebar'), ham = document.querySelector('.hamburger'), back = document.getElementById('sidebarBackdrop');
     if (side && ham) {
+      // On a computer the menu sits beside the page and the button hides or shows it; on a phone it slides over the page
+      const wide = matchMedia('(min-width:1200px)'), root = document.documentElement;
+      const dock = () => { const shown = !root.classList.contains('nav-hidden'); side.classList.remove('open'); back && back.classList.remove('open'); side.inert = !shown; ham.setAttribute('aria-expanded', shown); };
       const set = open => { side.classList.toggle('open', open); back && back.classList.toggle('open', open); ham.setAttribute('aria-expanded', open); side.inert = !open; if (open) side.querySelector('.close-sidebar').focus(); };
-      set(false);
-      ham.addEventListener('click', () => set(!side.classList.contains('open')));
+      const fit = () => wide.matches ? dock() : set(false);
+      fit(); wide.addEventListener('change', fit);
+      ham.addEventListener('click', () => {
+        if (!wide.matches) return set(!side.classList.contains('open'));
+        const hidden = root.classList.toggle('nav-hidden'); dock();
+        try { localStorage.setItem('navHidden', hidden ? '1' : '0'); } catch { /* private mode */ }
+      });
       side.querySelector('.close-sidebar').addEventListener('click', () => { set(false); ham.focus(); });
       back && back.addEventListener('click', () => set(false));
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && side.classList.contains('open')) { set(false); ham.focus(); } });

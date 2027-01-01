@@ -1,0 +1,27 @@
+<%# Top of a cow, bull or calf page. Needs: animal, type %>
+<% const phName = animal.cowName || animal.bullName || animal.calfName || '', phNo = animal.cowNumber || animal.bullNumber || '', phType = type.charAt(0).toUpperCase() + type.slice(1);
+   const phActive = !['sold', 'died'].includes(animal.herdStatus) && !(type === 'calf' && (animal.graduated || ['died', 'miscarriage'].includes(animal.status))); %>
+<div id="profile-nav" class="profile-top">
+  <a href="javascript:history.back()" class="btn muted">Back</a>
+  <span class="profile-step">
+    <button type="button" id="prevProfile" class="btn muted">Prev</button>
+    <button type="button" id="nextProfile" class="btn muted">Next</button>
+  </span>
+</div>
+<div class="page-head">
+  <div>
+    <h1><span id="h-name"><%= phName || phType %></span><span id="h-number" class="ear-tag" <%= phNo ? '' : 'hidden' %>><%= phNo %></span></h1>
+    <p class="page-sub"><%= type === 'bull' && animal.isInsemination ? 'Insemination bull' : phType %></p>
+  </div>
+  <div class="profile-actions">
+    <button type="button" id="goRegistry" class="btn muted">Show in registry</button>
+    <% if (type === 'calf') { %><button type="button" id="openCalfHistory" class="btn muted">History</button><% } %>
+    <% if (type === 'bull') { %><button type="button" id="openBullHistory" class="btn muted">History</button><% } %>
+    <% if (phActive) { %><button type="button" class="btn muted" data-herd="<%= JSON.stringify({ type, id: String(animal._id), name: phName || phNo || 'This animal', status: 'sold', values: {} }) %>">Sold or died</button><% } %>
+  </div>
+</div>
+<script>
+  // Keeps the title right after the details are edited
+  function showTitle(name, number){ if(name) document.getElementById('h-name').textContent=name; const n=document.getElementById('h-number'); n.textContent=number||''; n.hidden=!number; }
+</script>
+<%- include('animal-status', { animal, type }) %>

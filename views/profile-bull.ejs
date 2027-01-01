@@ -17,24 +17,7 @@
 <body>
   <%- include('partials/header') %>
   <main class="content">
-    <a href="javascript:history.back()" class="btn muted" style="text-decoration:none;display:inline-block;padding:6px 10px;">← Back</a>
-    <h1 style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">Bull Profile
-      <% if (bull.isInsemination) { %>
-        <span style="background:#6f42c1;color:#fff;font-size:.65rem;padding:4px 8px;border-radius:999px;letter-spacing:.5px;">Insemination</span>
-      <% } else { %>
-        <span style="background:#198754;color:#fff;font-size:.65rem;padding:4px 8px;border-radius:999px;letter-spacing:.5px;">Herd</span>
-      <% } %>
-    </h1>
-    <%- include('partials/animal-status', { animal: bull, type: 'bull' }) %>
-    <div id="profile-nav" style="display:flex;gap:10px;margin:6px 0 14px;align-items:center;flex-wrap:wrap;">
-      <button type="button" id="prevProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Prev</button>
-      <button type="button" id="nextProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Next</button>
-      <span style="font-size:.7rem;opacity:.7;">Category: <%= bull.isInsemination ? 'Insemination Bulls' : 'Herd Bulls' %></span>
-      <div style="margin-left:auto;display:flex;gap:8px;">
-        <button type="button" id="goRegistry" class="btn primary" style="padding:6px 12px;">Registry Focus</button>
-        <button type="button" id="openBullHistory" class="btn muted" style="padding:6px 12px;">History</button>
-      </div>
-    </div>
+    <%- include('partials/profile-head', { animal: bull, type: 'bull' }) %>
     <div class="card">
       <div class="avatar" id="avatar">
         <% if (bull.profileImageUrl) { %>
@@ -82,7 +65,7 @@
       const data=Object.fromEntries(new FormData(form).entries()); const id=data.id; delete data.id; const type=data.type;
       try { const r=await fetch('/edit-cattle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,type,updates:data})}); if(!r.ok){ throw new Error(await r.text() || 'Save failed'); } const u=await r.json();
         document.getElementById('v-bullNumber').textContent=u.bullNumber||'N/A';
-        document.getElementById('v-bullName').textContent=u.bullName||'N/A';
+        document.getElementById('v-bullName').textContent=u.bullName||'N/A'; showTitle(u.bullName, u.bullNumber);
         document.getElementById('v-race').textContent=u.race||'N/A';
         document.getElementById('v-dob').textContent=u.dob? fmtDay(u.dob):'N/A';
         document.getElementById('v-notes').textContent=u.notes||'—';

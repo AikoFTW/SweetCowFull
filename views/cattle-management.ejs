@@ -11,19 +11,19 @@
 
 
     <main class="content" style="padding: 20px;">
-      <h2 style="margin-bottom: 20px;">Cattle Management</h2>
-      <section style="display: flex; flex-direction: column; gap: 20px;">
-        <div style="border: 1px solid #ccc; padding: 20px; border-radius: 8px;">
-          <h3>Cattle Viewer</h3>
-          <p>View and edit all cattle profiles sorted by bulls, cows, and calves, including profile pictures if applicable.</p>
-          <a href="/cattle-viewer" style="padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 8px;">Go to Cattle Viewer</a>
+      <h1>Cattle Management</h1>
+      <div class="choice-grid">
+        <div class="card">
+          <h2>Cattle Viewer</h2>
+          <p>Cards with photos and reminder icons. Best for finding an animal and opening its page.</p>
+          <a href="/cattle-viewer" class="btn primary">Open Cattle Viewer</a>
         </div>
-        <div style="border: 1px solid #ccc; padding: 20px; border-radius: 8px;">
-          <h3>Cattle Registry Table View</h3>
-          <p>View and manage all cattle sorted by bulls, cows, and calves. You can sort, edit, add, delete, mark as sold or died, and more.</p>
-          <a href="/cattle-registry" style="padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 8px;">Go to Cattle Registry</a>
+        <div class="card">
+          <h2>Cattle Registry</h2>
+          <p>Tables with search and filters. Best for adding, editing, deleting, and marking animals as sold or died.</p>
+          <a href="/cattle-registry" class="btn primary">Open Cattle Registry</a>
         </div>
-      </section>
+      </div>
     </main>
 
     <script>

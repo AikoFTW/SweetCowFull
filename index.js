@@ -370,7 +370,7 @@ function buildEvents({ cows, calves, settings, insems, confirmations }){
     for(const cow of cows){
         const records = (cowInsems.get(String(cow._id))||[]).sort((a,b)=> new Date(b.date)-new Date(a.date));
         const repro = buildPregnancyInfo(cow, settings, records);
-        const push = (date,type,label,meta)=>{ if(!date) return; const when=new Date(date); const alertDate=new Date(when); const l=lead[type]||0; alertDate.setDate(alertDate.getDate()-l); events.push({ when, alertDate, type, label, entity:{ type:'cow', id:String(cow._id), name:cow.cowName||cow.cowNumber||'Cow' }, meta }); };
+        const push = (date,type,label,meta)=>{ if(!date) return; const when=new Date(date); const alertDate=new Date(when); const l=lead[type]||0; alertDate.setDate(alertDate.getDate()-l); events.push({ when, alertDate, type, label, entity:{ type:'cow', id:String(cow._id), name:cow.cowName||cow.cowNumber||'Cow', number:cow.cowNumber||'' }, meta }); };
         if(repro.retryWindowEnd){ push(repro.retryWindowEnd,'pregnancyCheck','Pregnancy check', { latestId: repro.latest? String(repro.latest._id):null }); }
         if(repro.status==='Open' && repro.nextInseminationEarliest){ push(repro.nextInseminationEarliest,'insemination','Earliest insemination',{}); }
         if(repro.dryOffDate){ push(repro.dryOffDate,'dryOff','Dry-Off',{}); }

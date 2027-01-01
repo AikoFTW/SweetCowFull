@@ -28,8 +28,8 @@
       .search-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
       .advanced-panel { display:none; padding:10px; border:1px solid #eee; border-radius:6px; background:#fbfbfb; width:100%; }
       .advanced-grid { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:8px 12px; margin-top:8px; }
-      .advanced-grid label { font-size:0.75rem; color:#333; display:flex; flex-direction:column; gap:4px; }
-      .advanced-grid input, .advanced-grid select { width:100%; padding:6px 8px; border:1px solid #ccc; border-radius:4px; font-size:0.75rem; }
+      .advanced-grid label { font-size:.85rem; color:#333; display:flex; flex-direction:column; gap:4px; }
+      .advanced-grid input, .advanced-grid select { width:100%; padding:6px 8px; border:1px solid #ccc; border-radius:4px; font-size:.85rem; }
       .form-grid { display:grid; grid-template-columns: 1fr 2fr; gap:8px 16px; align-items:center; }
       .form-grid label { font-weight:600; }
       .form-grid input, .form-grid select, .form-grid textarea { width:100%; padding:6px 8px; border:1px solid #ccc; border-radius:4px; font-size:0.85rem; }
@@ -38,21 +38,22 @@
       .detail-grid span { display:block; color:#555; }
       .error-banner { background:#fde2e4; color:#842029; border:1px solid #f5c2c7; padding:8px 10px; border-radius:6px; margin-bottom:10px; font-weight:600; }
       .invalid { border-color:#dc3545 !important; background:#fff5f6; }
-      .error-text { color:#dc3545; font-size:0.75rem; margin-top:4px; display:block; }
-      .notes-content { white-space:pre-wrap; margin-top:6px; padding:8px; background:#f9f9f9; border:1px solid #eee; border-radius:4px; font-size:0.75rem; }
-      .parent-meta { font-size:0.65rem; color:#555; margin:4px 0 8px; }
+      .error-text { color:#dc3545; font-size:.85rem; margin-top:4px; display:block; }
+      .notes-content { white-space:pre-wrap; margin-top:6px; padding:8px; background:#f9f9f9; border:1px solid #eee; border-radius:4px; font-size:.85rem; }
+      .parent-meta { font-size:.82rem; color:#555; margin:4px 0 8px; }
   </style>
 </head>
 <body>
   <%- include('partials/header') %>
   <main class="content" style="padding:20px;">
-  <h1 style="margin-top:0;">Cattle Registry</h1>
-  <a href="/cattle-management" style="padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 8px; display:inline-block;">Back to Cattle Management</a>
-
+  <div class="page-head">
+    <h1>Cattle Registry</h1>
+    <a href="/cattle-management" class="btn muted">Back to Cattle Management</a>
+  </div>
   <section style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
-    <button class="btn btn-cows" style="padding:6px 10px;background:#198754;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('cows-section')">Cows</button>
-    <button class="btn btn-bulls" style="padding:6px 10px;background:#6f42c1;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('bulls-section')">Bulls</button>
-    <button class="btn btn-calves" style="padding:6px 10px;background:#ff9800;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('calves-section')">Calves</button>
+    <button class="btn muted" onclick="scrollToSection('cows-section')">Cows</button>
+    <button class="btn muted" onclick="scrollToSection('bulls-section')">Bulls</button>
+    <button class="btn muted" onclick="scrollToSection('calves-section')">Calves</button>
   </section>
 
   <p class="page-sub" style="margin:14px 0 0;">
@@ -81,7 +82,7 @@
         <tbody>
           <% cows.forEach(cow => { %>
             <tr id="cow-row-<%= cow._id %>" class="data-row" data-id="<%= cow._id %>" data-number="<%= cow.cowNumber || '' %>" data-name="<%= cow.cowName || '' %>" data-breed="<%= cow.race || '' %>" data-dob="<%= cow.dob ? (cow.dob.toISOString ? cow.dob.toISOString().slice(0,10) : new Date(cow.dob).toISOString().slice(0,10)) : '' %>" data-last-calving="<%= cow.lastCalving ? (cow.lastCalving.toISOString ? cow.lastCalving.toISOString().slice(0,10) : new Date(cow.lastCalving).toISOString().slice(0,10)) : '' %>" data-notes="<%= cow.notes || '' %>" data-mother-number="<%= cow.motherCowNumber || '' %>" data-mother-name="<%= cow.motherCowName || '' %>" data-mother-breed="<%= cow.motherCowBreed || '' %>" data-sire-number="<%= cow.sireBullNumber || '' %>" data-sire-name="<%= cow.sireBullName || '' %>" data-sire-breed="<%= cow.sireBullBreed || '' %>">
-              <td><a href="/profile/cow/<%= cow._id %>" style="color:#0d6efd;text-decoration:none;"><%= cow.cowNumber %></a></td>
+              <td><a href="/profile/cow/<%= cow._id %>" class="<%= cow.cowNumber ? 'ear-tag' : '' %>"><%= cow.cowNumber || 'Open' %></a></td>
               <td><%= cow.cowName %><%- herdTag(cow, 'cow') %></td>
               <td><%= cow.race || 'N/A' %></td>
               <td><%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></td>
@@ -91,23 +92,23 @@
                     <summary>Preview</summary>
                     <div class="notes-content"><%= cow.notes %></div>
                   </details>
-                  <button type="button" class="add-button" style="background:#0d6efd" data-type="cow" data-id="<%= cow._id %>" data-notes="<%= cow.notes || '' %>" onclick="openNotesViewer(this)">Open Viewer</button>
+                  <button type="button" class="add-button quiet" data-type="cow" data-id="<%= cow._id %>" data-notes="<%= cow.notes || '' %>" onclick="openNotesViewer(this)">Read notes</button>
                 <% } else { %>N/A<% } %>
               </td>
-              <td><button class="add-button" style="background:#0d6efd" onclick="toggleMoreInfo('cow','<%= cow._id %>')">More Info</button></td>
+              <td><button class="add-button quiet" onclick="toggleMoreInfo('cow','<%= cow._id %>')">More Info</button></td>
               <td class="actions-inline">
-                <button class="add-button" style="background:#ffc107;color:#000" onclick="openEditModal('cow','<%= cow._id %>')">Edit</button>
-                <% if (herdBtn(cow, 'cow')) { %><button type="button" class="add-button" style="background:#0f5132" data-herd="<%= herdBtn(cow, 'cow') %>">Sold / Died</button><% } %>
-                <button class="add-button" style="background:#dc3545" onclick="confirmDelete('cow','<%= cow._id %>')">Delete</button>
+                <button class="add-button quiet" onclick="openEditModal('cow','<%= cow._id %>')">Edit</button>
+                <% if (herdBtn(cow, 'cow')) { %><button type="button" class="add-button quiet" data-herd="<%= herdBtn(cow, 'cow') %>">Sold / Died</button><% } %>
+                <button class="add-button danger" onclick="confirmDelete('cow','<%= cow._id %>')">Delete</button>
               </td>
             </tr>
             <tr id="cow-more-<%= cow._id %>" class="more-info-row" style="display:none;">
               <td colspan="7">
                 <div class="detail-grid">
-                  <div><label>Mother #</label><span><% if (cow.motherCowNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(cow.motherCowNumber) %>" style="color:#0d6efd"><%= cow.motherCowNumber %></a><% } else { %>N/A<% } %></span></div>
+                  <div><label>Mother #</label><span><% if (cow.motherCowNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(cow.motherCowNumber) %>" ><%= cow.motherCowNumber %></a><% } else { %>N/A<% } %></span></div>
                   <div><label>Mother Name</label><span><%= cow.motherCowName || 'N/A' %></span></div>
                   <div><label>Mother Breed</label><span><%= cow.motherCowBreed || 'N/A' %></span></div>
-                  <div><label>Sire #</label><span><% if (cow.sireBullNumber) { %><a href="/profile/bull/number/<%= encodeURIComponent(cow.sireBullNumber) %>" style="color:#0d6efd"><%= cow.sireBullNumber %></a><% } else { %>N/A<% } %></span></div>
+                  <div><label>Sire #</label><span><% if (cow.sireBullNumber) { %><a href="/profile/bull/number/<%= encodeURIComponent(cow.sireBullNumber) %>" ><%= cow.sireBullNumber %></a><% } else { %>N/A<% } %></span></div>
                   <div><label>Sire Name</label><span><%= cow.sireBullName || 'N/A' %></span></div>
                   <div><label>Sire Breed</label><span><%= cow.sireBullBreed || 'N/A' %></span></div>
                   <div><label>Last Calving</label><span><%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'N/A' %></span></div>
@@ -124,7 +125,7 @@
   <section id="bulls-section">
     <h2 style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Bulls
       <button id="add-bull-btn" class="add-button" onclick="openAddModal('bull', false)">Add Bull</button>
-      <button id="add-bull-ai-btn" class="add-button" style="background:#6f42c1; display:none;" onclick="openAddModal('bull', true)">Add Insemination Bull</button>
+      <button id="add-bull-ai-btn" class="add-button" style="display:none;" onclick="openAddModal('bull', true)">Add Insemination Bull</button>
     </h2>
     <div class="bull-tabs">
       <button id="tab-bulls-herd" type="button" class="bull-tab herd active">Herd Bulls</button>
@@ -146,30 +147,30 @@
         <tbody>
           <% bulls.filter(b=>!b.isInsemination).forEach(bull => { %>
             <tr id="bull-row-<%= bull._id %>" class="data-row" data-id="<%= bull._id %>" data-number="<%= bull.bullNumber || '' %>" data-name="<%= bull.bullName || '' %>" data-breed="<%= bull.race || '' %>" data-dob="<%= bull.dob ? (bull.dob.toISOString ? bull.dob.toISOString().slice(0,10) : new Date(bull.dob).toISOString().slice(0,10)) : '' %>" data-notes="<%= bull.notes || '' %>" data-mother-number="<%= bull.motherCowNumber || '' %>" data-mother-name="<%= bull.motherCowName || '' %>" data-mother-breed="<%= bull.motherCowBreed || '' %>" data-sire-number="<%= bull.sireBullNumber || '' %>" data-sire-name="<%= bull.sireBullName || '' %>" data-sire-breed="<%= bull.sireBullBreed || '' %>">
-              <td><a href="/profile/bull/<%= bull._id %>" style="color:#0d6efd;text-decoration:none;"><%= bull.bullNumber %></a></td>
+              <td><a href="/profile/bull/<%= bull._id %>" class="<%= bull.bullNumber ? 'ear-tag' : '' %>"><%= bull.bullNumber || 'Open' %></a></td>
               <td><%= bull.bullName %><%- herdTag(bull, 'bull') %></td>
               <td><%= bull.race || 'N/A' %></td>
               <td><%= bull.dob ? fmtDay(bull.dob) : 'N/A' %></td>
               <td>
                 <% if (bull.notes && bull.notes.trim()) { %>
                   <details><summary>Preview</summary><div class="notes-content"><%= bull.notes %></div></details>
-                  <button type="button" class="add-button" style="background:#0d6efd" data-type="bull" data-id="<%= bull._id %>" data-notes="<%= bull.notes || '' %>" onclick="openNotesViewer(this)">Open Viewer</button>
+                  <button type="button" class="add-button quiet" data-type="bull" data-id="<%= bull._id %>" data-notes="<%= bull.notes || '' %>" onclick="openNotesViewer(this)">Read notes</button>
                 <% } else { %>N/A<% } %>
               </td>
-              <td><button class="add-button" style="background:#0d6efd" onclick="toggleMoreInfo('bull','<%= bull._id %>')">More Info</button></td>
+              <td><button class="add-button quiet" onclick="toggleMoreInfo('bull','<%= bull._id %>')">More Info</button></td>
               <td class="actions-inline">
-                <button class="add-button" style="background:#ffc107;color:#000" onclick="openEditModal('bull','<%= bull._id %>')">Edit</button>
-                <% if (herdBtn(bull, 'bull')) { %><button type="button" class="add-button" style="background:#0f5132" data-herd="<%= herdBtn(bull, 'bull') %>">Sold / Died</button><% } %>
-                <button class="add-button" style="background:#dc3545" onclick="confirmDelete('bull','<%= bull._id %>')">Delete</button>
+                <button class="add-button quiet" onclick="openEditModal('bull','<%= bull._id %>')">Edit</button>
+                <% if (herdBtn(bull, 'bull')) { %><button type="button" class="add-button quiet" data-herd="<%= herdBtn(bull, 'bull') %>">Sold / Died</button><% } %>
+                <button class="add-button danger" onclick="confirmDelete('bull','<%= bull._id %>')">Delete</button>
               </td>
             </tr>
             <tr id="bull-more-<%= bull._id %>" class="more-info-row" style="display:none;">
               <td colspan="7">
                 <div class="detail-grid">
-                  <div><label>Mother #</label><span><% if (bull.motherCowNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(bull.motherCowNumber) %>" style="color:#0d6efd"><%= bull.motherCowNumber %></a><% } else { %>N/A<% } %></span></div>
+                  <div><label>Mother #</label><span><% if (bull.motherCowNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(bull.motherCowNumber) %>" ><%= bull.motherCowNumber %></a><% } else { %>N/A<% } %></span></div>
                   <div><label>Mother Name</label><span><%= bull.motherCowName || 'N/A' %></span></div>
                   <div><label>Mother Breed</label><span><%= bull.motherCowBreed || 'N/A' %></span></div>
-                  <div><label>Sire #</label><span><% if (bull.sireBullNumber) { %><a href="/profile/bull/number/<%= encodeURIComponent(bull.sireBullNumber) %>" style="color:#0d6efd"><%= bull.sireBullNumber %></a><% } else { %>N/A<% } %></span></div>
+                  <div><label>Sire #</label><span><% if (bull.sireBullNumber) { %><a href="/profile/bull/number/<%= encodeURIComponent(bull.sireBullNumber) %>" ><%= bull.sireBullNumber %></a><% } else { %>N/A<% } %></span></div>
                   <div><label>Sire Name</label><span><%= bull.sireBullName || 'N/A' %></span></div>
                   <div><label>Sire Breed</label><span><%= bull.sireBullBreed || 'N/A' %></span></div>
                 </div>
@@ -198,13 +199,13 @@
               <td>
                 <% if (bull.notes && bull.notes.trim()) { %>
                   <details><summary>Preview</summary><div class="notes-content"><%= bull.notes %></div></details>
-                  <button type="button" class="add-button" style="background:#6f42c1" data-type="bull" data-id="<%= bull._id %>" data-notes="<%= bull.notes || '' %>" onclick="openNotesViewer(this)">Open Viewer</button>
+                  <button type="button" class="add-button" data-type="bull" data-id="<%= bull._id %>" data-notes="<%= bull.notes || '' %>" onclick="openNotesViewer(this)">Read notes</button>
                 <% } else { %>N/A<% } %>
               </td>
               <td class="actions-inline">
-                <button class="add-button" style="background:#ffc107;color:#000" onclick="openEditModal('bull','<%= bull._id %>')">Edit</button>
-                <% if (herdBtn(bull, 'bull')) { %><button type="button" class="add-button" style="background:#0f5132" data-herd="<%= herdBtn(bull, 'bull') %>">Sold / Died</button><% } %>
-                <button class="add-button" style="background:#dc3545" onclick="confirmDelete('bull','<%= bull._id %>')">Delete</button>
+                <button class="add-button quiet" onclick="openEditModal('bull','<%= bull._id %>')">Edit</button>
+                <% if (herdBtn(bull, 'bull')) { %><button type="button" class="add-button quiet" data-herd="<%= herdBtn(bull, 'bull') %>">Sold / Died</button><% } %>
+                <button class="add-button danger" onclick="confirmDelete('bull','<%= bull._id %>')">Delete</button>
               </td>
             </tr>
           <% }) %>
@@ -232,30 +233,30 @@
         <tbody>
           <% calves.forEach(calf => { %>
             <tr id="calf-row-<%= calf._id %>" class="data-row" data-id="<%= calf._id %>" data-name="<%= calf.calfName || '' %>" data-breed="<%= calf.calfBreed || '' %>" data-dob="<%= calf.birthDate ? (calf.birthDate.toISOString ? calf.birthDate.toISOString().slice(0,10) : new Date(calf.birthDate).toISOString().slice(0,10)) : '' %>" data-gender="<%= calf.gender || '' %>" data-notes="<%= calf.notes || '' %>" data-mother-number="<%= calf.motherCowNumber || '' %>" data-mother-name="<%= calf.motherCowName || '' %>" data-mother-breed="<%= calf.motherCowBreed || '' %>" data-sire-number="<%= calf.sireBullNumber || '' %>" data-sire-name="<%= calf.sireBullName || '' %>" data-sire-breed="<%= calf.sireBullBreed || '' %>">
-              <td><a href="/profile/calf/<%= calf._id %>" style="color:#0d6efd;text-decoration:none;"><%= calf.calfName || 'Unnamed Calf' %></a><%- herdTag(calf, 'calf') %></td>
+              <td><a href="/profile/calf/<%= calf._id %>"><%= calf.calfName || 'Unnamed Calf' %></a><%- herdTag(calf, 'calf') %></td>
               <td><%= calf.calfBreed || 'N/A' %></td>
               <td><%= calf.birthDate ? fmtDay(calf.birthDate) : 'N/A' %></td>
               <td><%= calf.gender || 'N/A' %></td>
               <td>
                 <% if (calf.notes && calf.notes.trim()) { %>
                   <details><summary>Preview</summary><div class="notes-content"><%= calf.notes %></div></details>
-                  <button type="button" class="add-button" style="background:#0d6efd" data-type="calf" data-id="<%= calf._id %>" data-notes="<%= calf.notes || '' %>" onclick="openNotesViewer(this)">Open Viewer</button>
+                  <button type="button" class="add-button quiet" data-type="calf" data-id="<%= calf._id %>" data-notes="<%= calf.notes || '' %>" onclick="openNotesViewer(this)">Read notes</button>
                 <% } else { %>N/A<% } %>
               </td>
-              <td><button class="add-button" style="background:#0d6efd" onclick="toggleMoreInfo('calf','<%= calf._id %>')">More Info</button></td>
+              <td><button class="add-button quiet" onclick="toggleMoreInfo('calf','<%= calf._id %>')">More Info</button></td>
               <td class="actions-inline">
-                <button class="add-button" style="background:#ffc107;color:#000" onclick="openEditModal('calf','<%= calf._id %>')">Edit</button>
-                <% if (herdBtn(calf, 'calf')) { %><button type="button" class="add-button" style="background:#0f5132" data-herd="<%= herdBtn(calf, 'calf') %>">Sold / Died</button><% } %>
-                <button class="add-button" style="background:#dc3545" onclick="confirmDelete('calf','<%= calf._id %>')">Delete</button>
+                <button class="add-button quiet" onclick="openEditModal('calf','<%= calf._id %>')">Edit</button>
+                <% if (herdBtn(calf, 'calf')) { %><button type="button" class="add-button quiet" data-herd="<%= herdBtn(calf, 'calf') %>">Sold / Died</button><% } %>
+                <button class="add-button danger" onclick="confirmDelete('calf','<%= calf._id %>')">Delete</button>
               </td>
             </tr>
             <tr id="calf-more-<%= calf._id %>" class="more-info-row" style="display:none;">
               <td colspan="7">
                 <div class="detail-grid">
-                  <div><label>Mother #</label><span><% if (calf.motherCowNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(calf.motherCowNumber) %>" style="color:#0d6efd"><%= calf.motherCowNumber %></a><% } else { %>N/A<% } %></span></div>
+                  <div><label>Mother #</label><span><% if (calf.motherCowNumber) { %><a href="/profile/cow/number/<%= encodeURIComponent(calf.motherCowNumber) %>" ><%= calf.motherCowNumber %></a><% } else { %>N/A<% } %></span></div>
                   <div><label>Mother Name</label><span><%= calf.motherCowName || 'N/A' %></span></div>
                   <div><label>Mother Breed</label><span><%= calf.motherCowBreed || 'N/A' %></span></div>
-                  <div><label>Sire #</label><span><% if (calf.sireBullNumber) { %><a href="/profile/bull/number/<%= encodeURIComponent(calf.sireBullNumber) %>" style="color:#0d6efd"><%= calf.sireBullNumber %></a><% } else { %>N/A<% } %></span></div>
+                  <div><label>Sire #</label><span><% if (calf.sireBullNumber) { %><a href="/profile/bull/number/<%= encodeURIComponent(calf.sireBullNumber) %>" ><%= calf.sireBullNumber %></a><% } else { %>N/A<% } %></span></div>
                   <div><label>Sire Name</label><span><%= calf.sireBullName || 'N/A' %></span></div>
                   <div><label>Sire Breed</label><span><%= calf.sireBullBreed || 'N/A' %></span></div>
                 </div>
@@ -283,8 +284,8 @@
       <h2 id="confirm-title">Confirm</h2>
       <div id="confirm-body"></div>
       <div style="margin-top:12px;text-align:right;">
-        <button id="confirm-yes" class="add-button" style="background:#dc3545">Confirm</button>
-        <button type="button" class="add-button" style="background:#6c757d" onclick="closeConfirmModal()">Cancel</button>
+        <button id="confirm-yes" class="add-button danger">Confirm</button>
+        <button type="button" class="add-button quiet" onclick="closeConfirmModal()">Cancel</button>
       </div>
     </div>
   </div>
@@ -298,8 +299,8 @@
       <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <small style="color:#6c757d;">Edit notes and click Save to persist.</small>
         <div style="text-align:right; display:flex; gap:8px;">
-          <button type="button" class="add-button" style="background:#198754" onclick="saveNotesFromViewer()">Save</button>
-          <button type="button" class="add-button" style="background:#6c757d" onclick="closeNotesViewer()">Close</button>
+          <button type="button" class="add-button" onclick="saveNotesFromViewer()">Save</button>
+          <button type="button" class="add-button quiet" onclick="closeNotesViewer()">Close</button>
         </div>
       </div>
     </div>
@@ -386,7 +387,7 @@
             </div>`;
         }
 
-        modalForm.innerHTML = `<input type="hidden" name="type" value="${type}">` + formFields + `<div style="margin-top:12px;text-align:right;"><button type="submit" class="add-button" style="background:#198754">Save</button><button type="button" class="add-button" style="background:#6c757d" onclick="closeModal()">Cancel</button></div>`;
+        modalForm.innerHTML = `<input type="hidden" name="type" value="${type}">` + formFields + `<div style="margin-top:12px;text-align:right;"><button type="submit" class="add-button">Save</button><button type="button" class="add-button quiet" onclick="closeModal()">Cancel</button></div>`;
         clearFieldErrors();
         addRealtimeValidationHandlers();
       }
@@ -472,7 +473,7 @@
   const advBtn = document.createElement('button');
   advBtn.type = 'button';
   advBtn.textContent = 'Advanced Filters';
-  advBtn.className = 'add-button advanced-filter-btn';
+  advBtn.className = 'add-button quiet advanced-filter-btn';
 
         actions.appendChild(searchInput);
         actions.appendChild(columnSelector);
@@ -766,7 +767,7 @@
                 </div>`;
             }
 
-            modalForm.innerHTML = `<input type="hidden" name="type" value="${type}"><input type="hidden" name="id" value="${id}">` + formFields + `<div style="margin-top:12px;text-align:right;"><button type="submit" class="add-button" style="background:#198754">Save</button><button type="button" class="add-button" style="background:#6c757d" onclick="closeModal()">Cancel</button></div>`;
+            modalForm.innerHTML = `<input type="hidden" name="type" value="${type}"><input type="hidden" name="id" value="${id}">` + formFields + `<div style="margin-top:12px;text-align:right;"><button type="submit" class="add-button">Save</button><button type="button" class="add-button quiet" onclick="closeModal()">Cancel</button></div>`;
             clearFieldErrors();
             addRealtimeValidationHandlers();
             // Autofill existing parent numbers immediately

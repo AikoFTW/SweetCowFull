@@ -1,4 +1,4 @@
-<%# Status bar on top of a cow, bull or calf page. Needs: animal, type %>
+<%# Shown only when the animal left the herd or grew up. Needs: animal, type %>
 <% const asName = animal.cowName || animal.bullName || animal.calfName || animal.cowNumber || animal.bullNumber || 'This animal';
    const asIso = d => d ? new Date(d).toISOString().slice(0, 10) : '';
    const asGone = animal.herdStatus === 'sold' || animal.herdStatus === 'died';
@@ -19,6 +19,4 @@
       <button type="button" class="btn muted" data-herd="<%= JSON.stringify({ ...asData, action: 'back' }) %>">Bring back to herd</button>
     </span>
   </div>
-<% } else { %>
-  <div class="status-bar"><span>In the herd</span><span class="status-actions"><button type="button" class="btn muted" data-herd="<%= JSON.stringify(asData) %>">Mark as sold or died</button></span></div>
 <% } %>

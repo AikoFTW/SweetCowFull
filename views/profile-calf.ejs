@@ -22,18 +22,7 @@
 <body>
   <%- include('partials/header') %>
   <main class="content">
-    <a href="javascript:history.back()" class="btn muted" style="text-decoration:none;display:inline-block;padding:6px 10px;">← Back</a>
-    <h1 style="margin-top:10px;">Calf Profile</h1>
-    <%- include('partials/animal-status', { animal: calf, type: 'calf' }) %>
-    <div id="profile-nav" style="display:flex;gap:10px;margin:6px 0 14px;align-items:center;">
-      <button type="button" id="prevProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Prev</button>
-      <button type="button" id="nextProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Next</button>
-      <span style="font-size:.7rem;opacity:.7;">Calves only</span>
-      <div style="margin-left:auto;display:flex;gap:8px;">
-        <button type="button" id="goRegistry" class="btn muted" style="padding:6px 12px;">Registry Focus</button>
-        <button type="button" id="openCalfHistory" class="btn muted" style="padding:6px 12px;">History</button>
-      </div>
-    </div>
+    <%- include('partials/profile-head', { animal: calf, type: 'calf' }) %>
     <div class="profile-wrap">
       <!-- Top row: PFP | Important Details | Due Tasks -->
       <div class="grid-three">
@@ -98,8 +87,8 @@
           <div class="section-title" style="display:flex;align-items:center;justify-content:space-between; font-weight:700; margin:0 0 10px;">
             <span>Due Tasks</span>
             <div style="display:flex;gap:8px;align-items:center;">
-              <button id="refreshCalfDue" class="btn muted" type="button" style="padding:6px 10px;">Refresh</button>
-              <button id="openCalfConfirmLog" class="btn muted" type="button" style="padding:6px 10px;">Confirmation Log</button>
+              <button id="refreshCalfDue" class="btn muted" type="button">Refresh</button>
+              <button id="openCalfConfirmLog" class="btn muted" type="button">Confirmation Log</button>
             </div>
           </div>
           <div id="calfDueBody" style="display:flex;flex-direction:column;gap:8px;">
@@ -128,20 +117,20 @@
       <div class="card">
       <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;">
         <span>Admin Override</span>
-        <small style="font-size:.6rem;opacity:.6;">Restricted actions</small>
+        <small style="font-size:.82rem;opacity:.6;">Restricted actions</small>
       </div>
       <% if (!override) { %>
         <div style="display:flex;flex-direction:column;gap:10px;max-width:360px;">
-          <div style="font-size:.7rem;color:#6c757d;">Enter password to unlock forced actions like early graduation.</div>
+          <div style="font-size:.85rem;color:#6c757d;">Enter password to unlock forced actions like early graduation.</div>
           <input type="password" id="overridePassword" placeholder="Password" autocomplete="new-password" style="padding:8px 10px;border:1px solid #ced4da;border-radius:6px;font-size:.8rem;" />
           <button id="overrideLoginBtn" class="btn primary" type="button">Unlock Override</button>
         </div>
       <% } else { %>
         <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
-          <div style="font-size:.7rem;color:#198754;background:#d1e7dd;border:1px solid #0f5132;padding:6px 10px;border-radius:6px;">Override active — you may force graduate if needed.</div>
+          <div style="font-size:.85rem;color:#198754;background:#d1e7dd;border:1px solid #0f5132;padding:6px 10px;border-radius:6px;">Override active — you may force graduate if needed.</div>
           <div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">
-            <label style="font-size:.7rem;font-weight:600;">Override Session</label>
-            <button id="overrideLogoutBtn" class="btn muted" type="button" style="background:#dc3545;">Lock Override</button>
+            <label style="font-size:.85rem;font-weight:600;">Override Session</label>
+            <button id="overrideLogoutBtn" class="btn danger" type="button">Lock Override</button>
           </div>
         </div>
       <% } %>
@@ -160,7 +149,7 @@
     sb.addEventListener('click', async ()=>{
       const data=Object.fromEntries(new FormData(form).entries()); const id=data.id; delete data.id; const type=data.type;
       try { const r=await fetch('/edit-cattle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,type,updates:data})}); if(!r.ok){ throw new Error(await r.text() || 'Save failed'); } const u=await r.json();
-        document.getElementById('v-calfName').textContent=u.calfName||'N/A';
+        document.getElementById('v-calfName').textContent=u.calfName||'N/A'; showTitle(u.calfName, '');
         document.getElementById('v-calfBreed').textContent=u.calfBreed||'N/A';
         document.getElementById('v-birthDate').textContent=u.birthDate? fmtDay(u.birthDate):'N/A';
         document.getElementById('v-gender').textContent=u.gender||'N/A';
@@ -282,7 +271,7 @@
           const dot=document.createElement('span'); dot.style.cssText=`width:8px;height:8px;border-radius:999px;background:${colors[it.type]||'#adb5bd'};display:inline-block;`;
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
-          const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;';
+          const sub=document.createElement('div'); sub.style.cssText='font-size:.85rem;color:#6c757d;';
           const eventStr = it.when? fmtDay(it.when):'';
           const alertStr = it.alertDate? fmtDay(it.alertDate):'';
           sub.textContent = mode==='upcoming' ? `Event: ${eventStr}` : `Alert: ${alertStr}${eventStr? ' • Event: '+eventStr:''}`;
@@ -356,7 +345,7 @@
           const dot=document.createElement('span'); dot.style.cssText=`width:8px;height:8px;border-radius:999px;background:${colors[it.type]||'#adb5bd'};display:inline-block;`;
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
-          const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;';
+          const sub=document.createElement('div'); sub.style.cssText='font-size:.85rem;color:#6c757d;';
           const whenStr=fmtDay(it.when);
           const alertStr=it.alertDate? fmtDay(it.alertDate) : '';
           sub.textContent = (it.hadAlert && alertStr ? `Alert was ${alertStr} • Event: ${whenStr}` : `Event: ${whenStr}`);
@@ -388,12 +377,12 @@
           const box=document.createElement('div'); box.style.cssText='background:#fff;max-width:900px;width:100%;border-radius:12px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px;'; wrap.appendChild(box);
           box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h3 style="margin:0;font-size:1rem;">Confirmation Log</h3><button class="btn muted" id="closeLog">Close</button></div>'+
             '<div style="overflow:auto;max-height:60vh;border:1px solid #e9ecef;border-radius:8px;">'+
-            '<table style="width:100%;border-collapse:collapse;font-size:.72rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Type</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Event Date</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Note</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Status</th><th></th></tr></thead><tbody>'+ 
+            '<table style="width:100%;border-collapse:collapse;font-size:.85rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Type</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Event Date</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Note</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Status</th><th></th></tr></thead><tbody>'+ 
             (Array.isArray(list)? list: []).map(c=>{
               const dt=new Date(c.createdAt||c.updatedAt||Date.now()).toLocaleString();
               const when=fmtDay(c.when);
-              const undone=!!c.undone; const btn = undone? '' : '<button class="btn muted undoBtn" data-id="'+c._id+'" style="padding:4px 8px;background:#dc3545;">Undo</button>';
-              const status = undone? '<span style="font-size:.7rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>' : '<span style="font-size:.7rem;color:#198754;background:#d1e7dd;border:1px solid #badbcc;border-radius:999px;padding:2px 6px;">Confirmed</span>';
+              const undone=!!c.undone; const btn = undone? '' : '<button class="btn muted undoBtn" data-id="'+c._id+'">Undo</button>';
+              const status = undone? '<span style="font-size:.85rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>' : '<span style="font-size:.85rem;color:#198754;background:#d1e7dd;border:1px solid #badbcc;border-radius:999px;padding:2px 6px;">Confirmed</span>';
               return '<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+dt+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+c.type+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+when+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+(c.note||'')+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+status+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+btn+'</td></tr>';
             }).join('') + '</tbody></table></div>';
           document.body.appendChild(wrap);
@@ -408,7 +397,7 @@
                 toast('Undone');
                 const tr = btn.closest('tr');
                 if(tr){
-                  const statusCell = tr.children[4]; if(statusCell){ statusCell.innerHTML = '<span style="font-size:.7rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>'; }
+                  const statusCell = tr.children[4]; if(statusCell){ statusCell.innerHTML = '<span style="font-size:.85rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>'; }
                   btn.remove();
                 }
               }catch(_){ toast('Undo failed'); }

@@ -1,10 +1,16 @@
 <%# `me` and `farm` are the logged-in person and open farm; pages may use `user`/`community` for something else. %>
 <% const hdUser = locals.me || null, hdFarm = locals.farm || null; %>
+<link rel="stylesheet" href="/css/theme.css">
+<script>
+  // Before anything is drawn, so nothing jumps
+  <% if (typeof isImpersonating !== 'undefined' && isImpersonating) { %>document.documentElement.classList.add('in-farm');<% } %>
+  try { if (localStorage.getItem('navHidden') === '1') document.documentElement.classList.add('nav-hidden'); } catch {}
+</script>
 <script src="/js/app.js"></script>
 <%- include('sidebar') %>
 <script id="ft-last-change" type="application/json"><%- json(locals.lastChange) %></script>
 <% if (typeof isImpersonating !== 'undefined' && isImpersonating) { %>
-<div id="impersonation-banner" style="position: fixed; top: 0; left: 0; right: 0; z-index: 10001; background: linear-gradient(90deg, #7c3aed, #9333ea); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);">
+<div id="impersonation-banner" style="position: fixed; top: 0; left: 0; right: 0; z-index: 10001; background: #4c2a85; color: white; height: 50px; padding: 0 20px; display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem;">
   <div style="display: flex; align-items: center; gap: 10px;">
     <span style="font-size: 1.2rem;">👁️</span>
     <span><strong>Impersonating:</strong> <%= hdFarm ? hdFarm.name : 'Unknown Community' %></span>
@@ -18,17 +24,16 @@
 <style>
   /* Push body content down when impersonation banner is showing */
   body { padding-top: 50px !important; }
-  .topbar { top: 50px !important; }
 </style>
 <% } %>
 
-<header class="topbar" style="height: 100px;">
-  <button class="hamburger" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false" style="margin-right: 20px;">
+<header class="topbar">
+  <button class="hamburger" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">
     <span></span>
   </button>
-  <a href="/" style="display: flex; align-items: center; gap: 20px; text-decoration: none;">
-    <img src="/images/icons/logo.png" alt="Ferma Tech Logo" style="width: 64px; height: 64px; object-fit: contain; border-radius: 12px;">
-    <h1 class="top-title" style="font-size: 2rem; color: inherit;">Ferma Tech</h1>
+  <a href="/" class="brand-link">
+    <img src="/images/icons/logo.png" alt="">
+    <strong class="top-title">Ferma Tech</strong>
   </a>
   
   <% if (hdUser) { %>
@@ -41,8 +46,8 @@
     <% } %>
     
     <div class="user-menu" style="position: relative;">
-      <button id="userMenuBtn" style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #f8fafb; border: 1px solid #e5eef0; border-radius: 10px; cursor: pointer; font-family: inherit;">
-        <span style="width: 32px; height: 32px; background: linear-gradient(135deg, var(--green-700), var(--green-500)); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 0.85rem;">
+      <button id="userMenuBtn" aria-label="Account menu" style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #f8fafb; border: 1px solid #e5eef0; border-radius: 10px; cursor: pointer; font-family: inherit;">
+        <span style="width: 32px; height: 32px; background: var(--green-700); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 0.85rem;">
           <%= hdUser.firstName.charAt(0) %><%= hdUser.lastName.charAt(0) %>
         </span>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style="margin-left: 4px;">

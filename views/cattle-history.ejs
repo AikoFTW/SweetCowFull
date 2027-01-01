@@ -17,12 +17,12 @@
 <body>
   <%- include('partials/header') %>
   <main class="content">
-    <h2 class="hdr">Miscarriages & Losses</h2>
+    <h1>Miscarriages &amp; Losses</h1>
     <p class="page-sub">All sold and died animals are on the <a href="/sold-animals">Sold &amp; Died</a> page.</p>
     <% if ((losses||[]).length===0) { %>
       <div style="color:#6c757d;">No records found.</div>
     <% } else { %>
-      <div class="list">
+      <div class="list card">
         <div class="row" style="font-weight:600;">Calf</div>
         <div class="row" style="font-weight:600;">Status</div>
         <div class="row" style="font-weight:600;">Birth Date</div>

@@ -30,17 +30,7 @@
 <body>
   <%- include('partials/header') %>
   <main class="content">
-    <a href="javascript:history.back()" class="btn muted" style="text-decoration:none;display:inline-block;padding:6px 10px;">← Back</a>
-    <h1 style="margin-top:10px;">Cow Profile</h1>
-    <%- include('partials/animal-status', { animal: cow, type: 'cow' }) %>
-    <div id="profile-nav" style="display:flex;gap:10px;margin:6px 0 14px;align-items:center;flex-wrap:wrap;">
-      <button type="button" id="prevProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Prev</button>
-      <button type="button" id="nextProfile" class="btn muted" style="padding:6px 10px;min-width:90px;">Next</button>
-      <span style="font-size:.7rem;opacity:.7;">Cows only</span>
-      <div style="margin-left:auto;display:flex;gap:8px;">
-        <button type="button" id="goRegistry" class="btn primary" style="padding:6px 12px;">Registry Focus</button>
-      </div>
-    </div>
+    <%- include('partials/profile-head', { animal: cow, type: 'cow' }) %>
     <div class="profile-wrap">
       <!-- Top row: PFP | Important Details | Due Tasks -->
       <div class="grid-three">
@@ -89,8 +79,8 @@
           <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;">
             <span>Due Tasks</span>
             <div style="display:flex;gap:8px;align-items:center;">
-              <button id="refreshDueTasks" class="btn muted" type="button" style="padding:6px 10px;">Refresh</button>
-              <button id="openConfirmLog" class="btn muted" type="button" style="padding:6px 10px;">Confirmation Log</button>
+              <button id="refreshDueTasks" class="btn muted" type="button">Refresh</button>
+              <button id="openConfirmLog" class="btn muted" type="button">Confirmation Log</button>
             </div>
           </div>
           <div id="dueTasksBody" style="display:flex;flex-direction:column;gap:8px;">
@@ -120,9 +110,9 @@
         <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;">
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <span>Reproduction</span>
-            <button id="openInsemHistory" type="button" class="btn muted" style="padding:6px 10px;font-size:.6rem;">History (<%= insems? insems.length:0 %>)</button>
+            <button id="openInsemHistory" type="button" class="btn muted">History (<%= insems? insems.length:0 %>)</button>
           </div>
-          <small style="font-size:.6rem;opacity:.6;">Status & Actions</small>
+          <small style="font-size:.82rem;opacity:.6;">Status & Actions</small>
         </div>
         <div style="margin-bottom:6px;">
           <% if (repro.status === 'Pregnant') { %>
@@ -198,54 +188,54 @@
       <div class="card">
         <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;">
           <span>Admin Override</span>
-          <small style="font-size:.6rem;opacity:.6;">Restricted actions</small>
+          <small style="font-size:.82rem;opacity:.6;">Restricted actions</small>
         </div>
         <% if (!override) { %>
           <div style="display:flex;flex-direction:column;gap:10px;max-width:360px;">
-            <div style="font-size:.7rem;color:#6c757d;">Enter password to unlock advanced editing & force-cycle actions.</div>
+            <div style="font-size:.85rem;color:#6c757d;">Enter password to unlock advanced editing & force-cycle actions.</div>
             <input type="password" id="overridePassword" placeholder="Password" autocomplete="new-password" style="padding:8px 10px;border:1px solid #ced4da;border-radius:6px;font-size:.8rem;" />
             <button id="overrideLoginBtn" class="btn primary" type="button">Unlock Override</button>
           </div>
         <% } else { %>
           <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
             <div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">
-              <label style="font-size:.7rem;font-weight:600;">Force Insemination Date</label>
-              <input type="date" id="forceInsemDate" value="<%= new Date().toISOString().slice(0,10) %>" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />
+              <label style="font-size:.85rem;font-weight:600;">Force Insemination Date</label>
+              <input type="date" id="forceInsemDate" value="<%= new Date().toISOString().slice(0,10) %>" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.85rem;" />
               <button id="forceInsemBtn" class="btn primary" type="button">Force Attempt</button>
-              <small style="font-size:.55rem;color:#6c757d;">Ignores window restrictions.</small>
+              <small style="font-size:.82rem;color:#6c757d;">Ignores window restrictions.</small>
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">
-              <label style="font-size:.7rem;font-weight:600;">Edit Last Calving Date</label>
-              <input type="date" id="overrideCalvingDate" value="<%= cow.lastCalving ? new Date(cow.lastCalving).toISOString().slice(0,10) : new Date().toISOString().slice(0,10) %>" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />
+              <label style="font-size:.85rem;font-weight:600;">Edit Last Calving Date</label>
+              <input type="date" id="overrideCalvingDate" value="<%= cow.lastCalving ? new Date(cow.lastCalving).toISOString().slice(0,10) : new Date().toISOString().slice(0,10) %>" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.85rem;" />
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button id="overrideSetCalving" class="btn muted" type="button">Update Calving</button>
-                <button id="clearCalvingBtn" class="btn muted" type="button" style="background:#dc3545;">Clear Calving</button>
+                <button id="clearCalvingBtn" class="btn danger" type="button">Clear Calving</button>
               </div>
-              <small style="font-size:.55rem;color:#6c757d;">Adjust or clear cycle baseline.</small>
+              <small style="font-size:.82rem;color:#6c757d;">Adjust or clear cycle baseline.</small>
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;max-width:240px;">
-              <label style="font-size:.7rem;font-weight:600;">Latest Insemination</label>
+              <label style="font-size:.85rem;font-weight:600;">Latest Insemination</label>
               <% if (repro.latest) { %>
-                <div style="font-size:.7rem;opacity:.8;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <div style="font-size:.85rem;opacity:.8;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <span>Date: <%= fmtDay(repro.latest.date) %></span>
                   <% if (repro.latest.forced) { %>
-                    <span class="badge warning" style="background:#ffe8cc;color:#d9480f;padding:2px 8px;font-size:.55rem;">Forced</span>
+                    <span class="badge warning" style="background:#ffe8cc;color:#d9480f;padding:2px 8px;font-size:.82rem;">Forced</span>
                   <% } else { %>
-                    <span class="badge secondary" style="padding:2px 8px;font-size:.55rem;">Standard</span>
+                    <span class="badge secondary" style="padding:2px 8px;font-size:.82rem;">Standard</span>
                   <% } %>
                 </div>
-                <button id="deleteLatestInsemBtn" data-latest-id="<%= repro.latest._id %>" class="btn muted" type="button" style="background:#dc3545;">Delete Latest Attempt</button>
+                <button id="deleteLatestInsemBtn" data-latest-id="<%= repro.latest._id %>" class="btn danger" type="button">Delete Latest Attempt</button>
               <% } else { %>
-                <div style="font-size:.7rem;opacity:.6;">No attempts recorded</div>
+                <div style="font-size:.85rem;opacity:.6;">No attempts recorded</div>
               <% } %>
-              <small style="font-size:.55rem;color:#6c757d;">Removes record and recalculates status.</small>
-              <button id="clearAllInsemBtn" class="btn muted" type="button" style="margin-top:6px;background:#6c757d;">Clear All Inseminations</button>
+              <small style="font-size:.82rem;color:#6c757d;">Removes record and recalculates status.</small>
+              <button id="clearAllInsemBtn" class="btn muted" type="button" style="margin-top:6px;">Clear All Inseminations</button>
             </div>
             <div style="display:flex;flex-direction:column;gap:6px;max-width:180px;">
-              <label style="font-size:.7rem;font-weight:600;">Override Session</label>
-              <button id="overrideLogoutBtn" class="btn muted" type="button" style="background:#dc3545;">Lock Override</button>
+              <label style="font-size:.85rem;font-weight:600;">Override Session</label>
+              <button id="overrideLogoutBtn" class="btn danger" type="button">Lock Override</button>
               <button id="openAuditLog" class="btn muted" type="button">Changes Log</button>
-              <small style="font-size:.55rem;color:#6c757d;">Ends elevated access.</small>
+              <small style="font-size:.82rem;color:#6c757d;">Ends elevated access.</small>
             </div>
           </div>
         <% } %>
@@ -262,7 +252,7 @@
       <h3 id="confirmTitle" style="margin:0;font-size:1rem;font-weight:700;">Confirm</h3>
       <div id="confirmMessage" style="font-size:.8rem;line-height:1.4;color:#495057;"></div>
       <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
-        <button type="button" id="confirmCancel" class="btn muted" style="background:#6c757d;">Cancel</button>
+        <button type="button" id="confirmCancel" class="btn muted">Cancel</button>
         <button type="button" id="confirmOk" class="btn primary">OK</button>
       </div>
     </div>
@@ -339,7 +329,7 @@
           const dot=document.createElement('span'); dot.style.cssText=`width:8px;height:8px;border-radius:999px;background:${colors[it.type]||'#adb5bd'};display:inline-block;`;
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
-          const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;';
+          const sub=document.createElement('div'); sub.style.cssText='font-size:.85rem;color:#6c757d;';
           const whenStr=fmtDay(it.when);
           const alertStr=it.alertDate? fmtDay(it.alertDate) : '';
           sub.textContent = (it.hadAlert && alertStr ? `Alert was ${alertStr} • Event: ${whenStr}` : `Event: ${whenStr}`);
@@ -374,12 +364,12 @@
           const box=document.createElement('div'); box.style.cssText='background:#fff;max-width:900px;width:100%;border-radius:12px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px;'; wrap.appendChild(box);
           box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h3 style="margin:0;font-size:1rem;">Confirmation Log</h3><button class="btn muted" id="closeLog">Close</button></div>'+
             '<div style="overflow:auto;max-height:60vh;border:1px solid #e9ecef;border-radius:8px;">'+
-            '<table style="width:100%;border-collapse:collapse;font-size:.72rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Type</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Event Date</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Note</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Status</th><th></th></tr></thead><tbody>'+
+            '<table style="width:100%;border-collapse:collapse;font-size:.85rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Type</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Event Date</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Note</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Status</th><th></th></tr></thead><tbody>'+
             (Array.isArray(list)? list: []).map(c=>{
               const dt=new Date(c.createdAt||c.updatedAt||Date.now()).toLocaleString();
               const when=fmtDay(c.when);
-              const undone=!!c.undone; const btn = undone? '' : '<button class="btn muted undoBtn" data-id="'+c._id+'" style="padding:4px 8px;background:#dc3545;">Undo</button>';
-              const status = undone? '<span style="font-size:.7rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>' : '<span style="font-size:.7rem;color:#198754;background:#d1e7dd;border:1px solid #badbcc;border-radius:999px;padding:2px 6px;">Confirmed</span>';
+              const undone=!!c.undone; const btn = undone? '' : '<button class="btn muted undoBtn" data-id="'+c._id+'">Undo</button>';
+              const status = undone? '<span style="font-size:.85rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>' : '<span style="font-size:.85rem;color:#198754;background:#d1e7dd;border:1px solid #badbcc;border-radius:999px;padding:2px 6px;">Confirmed</span>';
               return '<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+dt+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+c.type+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+when+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+(c.note||'')+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+status+'</td><td style="padding:6px 8px;border-bottom:1px solid #f1f3f5;">'+btn+'</td></tr>';
             }).join('') + '</tbody></table></div>';
           document.body.appendChild(wrap);
@@ -395,7 +385,7 @@
                 showToast('Undone');
                 // Mark row as undone and disable button
                 const tr = btn.closest('tr'); if(tr){
-                  const statusCell = tr.children[4]; if(statusCell){ statusCell.innerHTML = '<span style="font-size:.7rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>'; }
+                  const statusCell = tr.children[4]; if(statusCell){ statusCell.innerHTML = '<span style="font-size:.85rem;color:#dc3545;background:#f8d7da;border:1px solid #f5c2c7;border-radius:999px;padding:2px 6px;">Undone</span>'; }
                   btn.remove();
                 }
               }catch(_){ showToast('Undo failed'); }
@@ -425,7 +415,7 @@
           const dot=document.createElement('span'); dot.style.cssText=`width:8px;height:8px;border-radius:999px;background:${colors[it.type]||'#adb5bd'};display:inline-block;`;
           const text=document.createElement('div'); text.style.cssText='display:flex;flex-direction:column;gap:2px;';
           const title=document.createElement('div'); title.style.cssText='font-weight:700;font-size:.85rem;color:#212529;'; title.textContent=it.label;
-          const sub=document.createElement('div'); sub.style.cssText='font-size:.72rem;color:#6c757d;'; sub.textContent = mode==='alerts'? (`Alert: ${fmtDay(it.alertDate)} • Event: ${fmtDay(it.when)}`) : (`Due: ${fmtDay(it.when)}`);
+          const sub=document.createElement('div'); sub.style.cssText='font-size:.85rem;color:#6c757d;'; sub.textContent = mode==='alerts'? (`Alert: ${fmtDay(it.alertDate)} • Event: ${fmtDay(it.when)}`) : (`Due: ${fmtDay(it.when)}`);
           text.appendChild(title); text.appendChild(sub);
           left.appendChild(dot); left.appendChild(text);
           row.appendChild(left);
@@ -468,10 +458,10 @@
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <h2 style="margin:0;font-size:1.05rem;">History</h2>
             <div style="display:flex;gap:8px;">
-              <button type="button" id="closeInsemHistory" class="btn muted" style="padding:6px 14px;">Close</button>
+              <button type="button" id="closeInsemHistory" class="btn muted">Close</button>
             </div>
           </div>
-          <div style="font-size:.65rem;color:#6c757d;">All events for this cow: inseminations, calvings, and losses.</div>
+          <div style="font-size:.82rem;color:#6c757d;">All events for this cow: inseminations, calvings, and losses.</div>
           <div id="allHistoryContainer" style="display:flex;flex-direction:column;gap:8px;"></div>
         `;
         modalEl.appendChild(inner);
@@ -585,7 +575,7 @@
           if(!r.ok){ throw new Error(await r.text() || 'Save failed'); }
           const u=await r.json();
           document.getElementById('v-cowNumber').textContent=u.cowNumber||'N/A';
-          document.getElementById('v-cowName').textContent=u.cowName||'N/A';
+          document.getElementById('v-cowName').textContent=u.cowName||'N/A'; showTitle(u.cowName, u.cowNumber);
           document.getElementById('v-race').textContent=u.race||'N/A';
           document.getElementById('v-dob').textContent=u.dob? fmtDay(u.dob):'N/A';
           document.getElementById('v-notes').textContent=u.notes||'—';
@@ -635,20 +625,20 @@
       const fmt = d => d? new Date(d).toISOString().slice(0,10):'';
       const add = html => { const wrap=document.createElement('div'); wrap.innerHTML=html; area.appendChild(wrap); };
       // Informational banner for non-override users
-      if(!overrideActive){ add('<div style="font-size:.65rem;color:#6c757d;max-width:360px;">Standard actions available. Editing/deleting requires admin override.</div>'); }
+      if(!overrideActive){ add('<div style="font-size:.82rem;color:#6c757d;max-width:360px;">Standard actions available. Editing/deleting requires admin override.</div>'); }
 
       // Status-driven UI
       if(repro.status==='Open'){
         if(repro.latest && repro.latest.failed){
           if(repro.canAddInseminationNow){
-            add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.7rem;font-weight:600;">Retry Date</label>\n<input type="date" id="retryDateOpen" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />\n<button id="retryInsemBtnOpen" class="btn muted" type="button">Add Retry Attempt</button></div>');
+            add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.85rem;font-weight:600;">Retry Date</label>\n<input type="date" id="retryDateOpen" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.85rem;" />\n<button id="retryInsemBtnOpen" class="btn muted" type="button">Add Retry Attempt</button></div>');
           } else {
-            add('<div style="font-size:.65rem;color:#6c757d;max-width:260px;">Retry not yet recommended. Earliest: '+(repro.nextInseminationEarliest? fmtDay(repro.nextInseminationEarliest):'N/A')+'</div>');
+            add('<div style="font-size:.82rem;color:#6c757d;max-width:260px;">Retry not yet recommended. Earliest: '+(repro.nextInseminationEarliest? fmtDay(repro.nextInseminationEarliest):'N/A')+'</div>');
           }
         } else if(repro.canAddInseminationNow){
-          add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.7rem;font-weight:600;">Insemination Date</label>\n<input type="date" id="insemDate" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />\n<button id="addInsemBtn" class="btn primary" type="button">Add Attempt</button></div>');
+          add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.85rem;font-weight:600;">Insemination Date</label>\n<input type="date" id="insemDate" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.85rem;" />\n<button id="addInsemBtn" class="btn primary" type="button">Add Attempt</button></div>');
         } else {
-          add('<div style="font-size:.65rem;color:#6c757d;max-width:260px;">Postpartum threshold not reached. Earliest: '+(repro.nextInseminationEarliest? fmtDay(repro.nextInseminationEarliest):'N/A')+'</div>');
+          add('<div style="font-size:.82rem;color:#6c757d;max-width:260px;">Postpartum threshold not reached. Earliest: '+(repro.nextInseminationEarliest? fmtDay(repro.nextInseminationEarliest):'N/A')+'</div>');
         }
       } else if(repro.status==='Pending'){
         // Show Confirm/Fail only when pregnancy check threshold is met
@@ -660,15 +650,15 @@
           }catch(_){ return false; }
         })();
         if(nowOk){
-          add('<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">\n<button id="confirmPregBtn" class="btn primary" type="button">Confirm Pregnancy</button>\n<button id="failPregBtn" class="btn muted" type="button" style="background:#dc3545;">Mark Failed</button>\n</div>');
+          add('<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">\n<button id="confirmPregBtn" class="btn primary" type="button">Confirm Pregnancy</button>\n<button id="failPregBtn" class="btn danger" type="button">Mark Failed</button>\n</div>');
         } else {
-          add('<div style="font-size:.65rem;color:#6c757d;max-width:320px;">Pregnancy check threshold not met yet. Check date: '+(repro.retryWindowEnd? fmtDay(repro.retryWindowEnd):'N/A')+'</div>');
+          add('<div style="font-size:.82rem;color:#6c757d;max-width:320px;">Pregnancy check threshold not met yet. Check date: '+(repro.retryWindowEnd? fmtDay(repro.retryWindowEnd):'N/A')+'</div>');
         }
         // Retry is only offered after an attempt is marked failed (handled in Open status when latest.failed is true)
-        add('<div style="font-size:.65rem;color:#6c757d;max-width:320px;">Await pregnancy check date to confirm/deny. Check: '+(repro.retryWindowEnd? fmtDay(repro.retryWindowEnd):'N/A')+'</div>');
+        add('<div style="font-size:.82rem;color:#6c757d;max-width:320px;">Await pregnancy check date to confirm/deny. Check: '+(repro.retryWindowEnd? fmtDay(repro.retryWindowEnd):'N/A')+'</div>');
       } else if(repro.status==='Pregnant'){
         if(overrideActive){
-          add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.7rem;font-weight:600;">Actual Calving Date</label>\n<input type="date" id="calvingDate" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.75rem;" />\n<div style="display:flex;gap:6px;flex-wrap:wrap;">\n<button id="recordCalvingBtn" class="btn primary" type="button">Record Calving</button>'+(repro.latest?'<button id="undoPregBtn" class="btn muted" type="button" style="background:#dc3545;">Undo Pregnancy</button>':'')+'</div></div>');
+          add('<div style="display:flex;flex-direction:column;gap:6px;max-width:220px;">\n<label style="font-size:.85rem;font-weight:600;">Actual Calving Date</label>\n<input type="date" id="calvingDate" value="'+fmt(new Date())+'" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.85rem;" />\n<div style="display:flex;gap:6px;flex-wrap:wrap;">\n<button id="recordCalvingBtn" class="btn primary" type="button">Record Calving</button>'+(repro.latest?'<button id="undoPregBtn" class="btn danger" type="button">Undo Pregnancy</button>':'')+'</div></div>');
         }
       }
 
@@ -685,33 +675,33 @@
         const box=document.createElement('div'); box.style.cssText='background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:100%;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:14px;box-shadow:0 6px 24px rgba(0,0,0,.15)';
         box.innerHTML = '<h3 style="margin:0;font-size:1.1rem;color:#0f5132;">Birth Details</h3>'+
           '<div style="display:flex;flex-direction:column;gap:6px;">'+
-            '<label style="font-size:.78rem;font-weight:600;">Birth Commentary</label>'+
+            '<label style="font-size:.85rem;font-weight:600;">Birth Commentary</label>'+
             '<textarea id="calvingNotesInput" rows="3" placeholder="Notes about the birth" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;resize:vertical;"></textarea>'+
           '</div>'+
           '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">'+
-            '<div><label id="lblCalfName" style="font-size:.78rem;font-weight:600;">*Calf Name</label><input type="text" id="calfNameInput" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /></div>'+
-            '<div><label id="lblCalfBreed" style="font-size:.78rem;font-weight:600;">*Calf Breed</label><input type="text" id="calfBreedInput" value="'+cowRace+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /></div>'+
-            '<div><label id="lblCalfDob" style="font-size:.78rem;font-weight:600;">*DOB</label><input type="date" id="calfDobInput" value="'+fmt(new Date())+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /></div>'+
-            '<div><label id="lblCalfGender" style="font-size:.78rem;font-weight:600;">*Gender</label><select id="calfGenderSelect" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;"><option value="">Select</option><option value="female">Female</option><option value="male">Male</option></select></div>'+
+            '<div><label id="lblCalfName" style="font-size:.85rem;font-weight:600;">*Calf Name</label><input type="text" id="calfNameInput" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /></div>'+
+            '<div><label id="lblCalfBreed" style="font-size:.85rem;font-weight:600;">*Calf Breed</label><input type="text" id="calfBreedInput" value="'+cowRace+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /></div>'+
+            '<div><label id="lblCalfDob" style="font-size:.85rem;font-weight:600;">*DOB</label><input type="date" id="calfDobInput" value="'+fmt(new Date())+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /></div>'+
+            '<div><label id="lblCalfGender" style="font-size:.85rem;font-weight:600;">*Gender</label><select id="calfGenderSelect" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;"><option value="">Select</option><option value="female">Female</option><option value="male">Male</option></select></div>'+
           '</div>'+
           '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">'+
-            '<div><label style="font-size:.78rem;font-weight:600;">Mother Cow #</label><input type="text" id="birthMotherNo" value="'+FT.esc(<%- json(cow.cowNumber || '') %>)+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.74rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthMotherPreview" style="margin-top:2px;font-size:.74rem;color:#6c757d;"></div></div>'+
-            '<div><label style="font-size:.78rem;font-weight:600;">Sire Bull #</label><input type="text" id="birthSireNo" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.74rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthSirePreview" style="margin-top:2px;font-size:.74rem;color:#6c757d;"></div></div>'+
+            '<div><label style="font-size:.85rem;font-weight:600;">Mother Cow #</label><input type="text" id="birthMotherNo" value="'+FT.esc(<%- json(cow.cowNumber || '') %>)+'" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.82rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthMotherPreview" style="margin-top:2px;font-size:.82rem;color:#6c757d;"></div></div>'+
+            '<div><label style="font-size:.85rem;font-weight:600;">Sire Bull #</label><input type="text" id="birthSireNo" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;" /><div style="font-size:.82rem;color:#6c757d;margin-top:4px;">Enter number to auto-fill</div><div id="birthSirePreview" style="margin-top:2px;font-size:.82rem;color:#6c757d;"></div></div>'+
           '</div>'+
           '<div style="display:flex;flex-direction:column;gap:6px;">'+
-            '<label style="font-size:.78rem;font-weight:600;">Calf Notes</label>'+
+            '<label style="font-size:.85rem;font-weight:600;">Calf Notes</label>'+
             '<textarea id="calfGeneralNotes" rows="3" placeholder="General notes about the calf" style="padding:8px 10px;border:1px solid #ced4da;border-radius:8px;font-size:.85rem;resize:vertical;"></textarea>'+
           '</div>'+
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'+
-            '<button type="button" id="birthSpecialBtn" class="btn muted" style="padding:6px 10px;">Other / Special</button>'+
+            '<button type="button" id="birthSpecialBtn" class="btn muted">Other / Special</button>'+
             '<div id="birthSpecialArea" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;">'+
-              '<label style="font-size:.75rem;font-weight:600;margin-right:6px;">Outcome</label>'+
-              '<label style="font-size:.75rem;"><input type="radio" name="birthSpecialType" value="none" /> None</label>'+
-              '<label style="font-size:.75rem;"><input type="radio" name="birthSpecialType" value="dm" /> Died/Miscarriage</label>'+
+              '<label style="font-size:.85rem;font-weight:600;margin-right:6px;">Outcome</label>'+
+              '<label style="font-size:.85rem;"><input type="radio" name="birthSpecialType" value="none" /> None</label>'+
+              '<label style="font-size:.85rem;"><input type="radio" name="birthSpecialType" value="dm" /> Died/Miscarriage</label>'+
               '<select id="birthDmSelect" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.8rem;display:none;">'+
                 '<option value="died">Died</option><option value="miscarriage">Miscarriage</option>'+
               '</select>'+
-              '<label style="font-size:.75rem;"><input type="radio" name="birthSpecialType" value="other" /> Other</label>'+
+              '<label style="font-size:.85rem;"><input type="radio" name="birthSpecialType" value="other" /> Other</label>'+
               '<input type="text" id="birthOtherText" placeholder="Describe other" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.8rem;display:none;" />'+
               '<textarea id="birthSpecialNotes" rows="2" placeholder="Notes on outcome" style="padding:6px 8px;border:1px solid #ced4da;border-radius:6px;font-size:.8rem;resize:vertical;display:none;"></textarea>'+
             '</div>'+
@@ -917,7 +907,7 @@
             const box=document.createElement('div'); box.style.cssText='background:#fff;border-radius:12px;max-width:900px;width:100%;padding:16px;display:flex;flex-direction:column;gap:12px;'; wrap.appendChild(box);
             box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><h3 style="margin:0;font-size:1rem;">Changes Log</h3><button class="btn muted" id="closeAudit">Close</button></div>'+
               '<div style="overflow:auto;max-height:60vh;border:1px solid #e9ecef;border-radius:8px;">'+
-              '<table style="width:100%;border-collapse:collapse;font-size:.72rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Action</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Actor</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Details</th><th></th></tr></thead><tbody>'+ 
+              '<table style="width:100%;border-collapse:collapse;font-size:.85rem;"><thead><tr style="background:#f8f9fa;"><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">When</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Action</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Actor</th><th style="text-align:left;padding:6px 8px;border-bottom:1px solid #dee2e6;">Details</th><th></th></tr></thead><tbody>'+ 
               list.map(a=>{
                 const dt=new Date(a.createdAt||a.at||Date.now());
                 const canRestore=(a.action==='insemination.delete' && a.payload && a.payload.snapshot) || (a.action==='insemination.clearAll' && a.payload && Array.isArray(a.payload.snapshots) && a.payload.snapshots.length>0);

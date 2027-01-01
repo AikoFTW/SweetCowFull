@@ -380,12 +380,12 @@
 
         <!-- Needs Attention Section -->
         <% if (typeof needsAttention !== 'undefined') { %>
-        <h2 style="margin: 0 0 16px; font-size: 1.2rem; color: var(--ink);">🔔 Needs Attention</h2>
+        <h2 style="margin: 0 0 16px; font-size: 1.2rem; color: var(--ink);">Needs attention</h2>
         <div class="attention-grid">
             <!-- Cows Needing Insemination -->
             <div class="attention-card">
                 <div class="attention-header">
-                    <h3>💉 Need Insemination</h3>
+                    <h3>💉 Need insemination</h3>
                     <span class="attention-count <%= needsAttention.counts.insemination === 0 ? 'ok' : '' %>">
                         <%= needsAttention.counts.insemination %>
                     </span>
@@ -395,39 +395,38 @@
                         <% needsAttention.cowsNeedingInsemination.forEach(function(cow, idx) { %>
                         <div class="attention-item">
                             <div class="attention-item-info" style="flex: 1;">
-                                <div class="attention-item-icon cow">🐄</div>
+                                <div class="attention-item-icon cow"></div>
                                 <div style="flex: 1;">
                                     <div class="attention-item-name">
-                                        <% if (cow.cowNumber) { %><span style="color: #6c757d; font-weight: 500;">#<%= cow.cowNumber %></span> - <% } %>
-                                        <%= cow.cowName || 'Unnamed' %>
+                                        <%= cow.cowName || 'Unnamed' %> <% if (cow.cowNumber) { %><span class="ear-tag"><%= cow.cowNumber %></span><% } %>
                                     </div>
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
-                                            <span>🏷️ <strong>Breed:</strong> <%= cow.race || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
-                                            <span>🎂 <strong>Age:</strong> <%= cow.dob ? Math.floor((new Date() - new Date(cow.dob)) / (1000*60*60*24*365)) + ' years' : 'N/A' %></span>
-                                            <span>🍼 <strong>Last Calving:</strong> <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'Never' %></span>
+                                            <span><strong>Breed:</strong> <%= cow.race || 'N/A' %></span>
+                                            <span><strong>DOB:</strong> <%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
+                                            <span><strong>Age:</strong> <%= cow.dob ? Math.floor((new Date() - new Date(cow.dob)) / (1000*60*60*24*365)) + ' years' : 'N/A' %></span>
+                                            <span><strong>Last Calving:</strong> <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'Never' %></span>
                                         </div>
                                     </div>
                                     <div class="attention-item-parents" style="font-size: 0.7rem; color: #9ca3af; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border-radius: 6px;">
                                         <strong>Parents:</strong>
-                                        <span style="margin-left: 8px;">🐄 Dam: <%= cow.motherCowName || cow.motherCowNumber || 'Unknown' %><% if (cow.motherCowBreed) { %> (<%= cow.motherCowBreed %>)<% } %></span>
-                                        <span style="margin-left: 12px;">🐂 Sire: <%= cow.sireBullName || cow.sireBullNumber || 'Unknown' %><% if (cow.sireBullBreed) { %> (<%= cow.sireBullBreed %>)<% } %></span>
+                                        <span style="margin-left: 8px;">Dam: <%= cow.motherCowName || cow.motherCowNumber || 'Unknown' %><% if (cow.motherCowBreed) { %> (<%= cow.motherCowBreed %>)<% } %></span>
+                                        <span style="margin-left: 12px;">Sire: <%= cow.sireBullName || cow.sireBullNumber || 'Unknown' %><% if (cow.sireBullBreed) { %> (<%= cow.sireBullBreed %>)<% } %></span>
                                     </div>
                                     <% if (cow.notes) { %>
                                     <details class="attention-notes" style="margin-top: 6px;">
-                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">📝 Notes (click to expand)</summary>
+                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">Notes</summary>
                                         <div style="font-size: 0.75rem; color: #374151; margin-top: 4px; padding: 8px; background: #fffbeb; border-radius: 6px; border-left: 3px solid #f59e0b;"><%= cow.notes %></div>
                                     </details>
                                     <% } %>
-                                    <div class="attention-item-reason" style="color: #f59e0b; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: #fef3c7; border-radius: 4px; display: inline-block;">⚠️ <%= cow.reason %></div>
+                                    <div class="attention-item-reason" style="color: #f59e0b; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: #fef3c7; border-radius: 4px; display: inline-block;"><%= cow.reason %></div>
                                 </div>
                             </div>
                             <a href="/profile/cow/<%= cow._id %>" class="attention-item-link">View</a>
                         </div>
                         <% }); %>
                     <% } else { %>
-                        <div class="attention-empty">✅ All cows are on track!</div>
+                        <div class="attention-empty">All cows are on track!</div>
                     <% } %>
                 </div>
             </div>
@@ -435,7 +434,7 @@
             <!-- Cows Due for Calving -->
             <div class="attention-card">
                 <div class="attention-header">
-                    <h3>🍼 Due for Calving</h3>
+                    <h3>🐄 Due for calving</h3>
                     <span class="attention-count <%= needsAttention.counts.calving === 0 ? 'ok' : '' %>">
                         <%= needsAttention.counts.calving %>
                     </span>
@@ -445,40 +444,39 @@
                         <% needsAttention.cowsDueForCalving.forEach(function(cow, idx) { %>
                         <div class="attention-item">
                             <div class="attention-item-info" style="flex: 1;">
-                                <div class="attention-item-icon cow">🐄</div>
+                                <div class="attention-item-icon cow"></div>
                                 <div style="flex: 1;">
                                     <div class="attention-item-name">
-                                        <% if (cow.cowNumber) { %><span style="color: #6c757d; font-weight: 500;">#<%= cow.cowNumber %></span> - <% } %>
-                                        <%= cow.cowName || 'Unnamed' %>
+                                        <%= cow.cowName || 'Unnamed' %> <% if (cow.cowNumber) { %><span class="ear-tag"><%= cow.cowNumber %></span><% } %>
                                     </div>
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
-                                            <span>🏷️ <strong>Breed:</strong> <%= cow.race || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
-                                            <span>🎂 <strong>Age:</strong> <%= cow.dob ? Math.floor((new Date() - new Date(cow.dob)) / (1000*60*60*24*365)) + ' years' : 'N/A' %></span>
-                                            <span>🍼 <strong>Last Calving:</strong> <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'Never' %></span>
-                                            <span style="grid-column: span 2;">📆 <strong>Due Date:</strong> <%= fmtDay(cow.dueDate) %> (<%= cow.daysUntilDue %> days)</span>
+                                            <span><strong>Breed:</strong> <%= cow.race || 'N/A' %></span>
+                                            <span><strong>DOB:</strong> <%= cow.dob ? fmtDay(cow.dob) : 'N/A' %></span>
+                                            <span><strong>Age:</strong> <%= cow.dob ? Math.floor((new Date() - new Date(cow.dob)) / (1000*60*60*24*365)) + ' years' : 'N/A' %></span>
+                                            <span><strong>Last Calving:</strong> <%= cow.lastCalving ? fmtDay(cow.lastCalving) : 'Never' %></span>
+                                            <span style="grid-column: span 2;"><strong>Due Date:</strong> <%= fmtDay(cow.dueDate) %> (<%= cow.daysUntilDue %> days)</span>
                                         </div>
                                     </div>
                                     <div class="attention-item-parents" style="font-size: 0.7rem; color: #9ca3af; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border-radius: 6px;">
                                         <strong>Parents:</strong>
-                                        <span style="margin-left: 8px;">🐄 Dam: <%= cow.motherCowName || cow.motherCowNumber || 'Unknown' %><% if (cow.motherCowBreed) { %> (<%= cow.motherCowBreed %>)<% } %></span>
-                                        <span style="margin-left: 12px;">🐂 Sire: <%= cow.sireBullName || cow.sireBullNumber || 'Unknown' %><% if (cow.sireBullBreed) { %> (<%= cow.sireBullBreed %>)<% } %></span>
+                                        <span style="margin-left: 8px;">Dam: <%= cow.motherCowName || cow.motherCowNumber || 'Unknown' %><% if (cow.motherCowBreed) { %> (<%= cow.motherCowBreed %>)<% } %></span>
+                                        <span style="margin-left: 12px;">Sire: <%= cow.sireBullName || cow.sireBullNumber || 'Unknown' %><% if (cow.sireBullBreed) { %> (<%= cow.sireBullBreed %>)<% } %></span>
                                     </div>
                                     <% if (cow.notes) { %>
                                     <details class="attention-notes" style="margin-top: 6px;">
-                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">📝 Notes (click to expand)</summary>
+                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">Notes</summary>
                                         <div style="font-size: 0.75rem; color: #374151; margin-top: 4px; padding: 8px; background: #fffbeb; border-radius: 6px; border-left: 3px solid #f59e0b;"><%= cow.notes %></div>
                                     </details>
                                     <% } %>
-                                    <div class="attention-item-reason" style="color: <%= cow.daysUntilDue < 0 ? '#dc2626' : '#f59e0b' %>; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: <%= cow.daysUntilDue < 0 ? '#fee2e2' : '#fef3c7' %>; border-radius: 4px; display: inline-block;"><%= cow.daysUntilDue < 0 ? '🚨' : '⚠️' %> <%= cow.reason %></div>
+                                    <div class="attention-item-reason" style="color: <%= cow.daysUntilDue < 0 ? '#dc2626' : '#f59e0b' %>; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: <%= cow.daysUntilDue < 0 ? '#fee2e2' : '#fef3c7' %>; border-radius: 4px; display: inline-block;"><%= cow.daysUntilDue < 0 ? '🚨' : '' %> <%= cow.reason %></div>
                                 </div>
                             </div>
                             <a href="/profile/cow/<%= cow._id %>" class="attention-item-link">View</a>
                         </div>
                         <% }); %>
                     <% } else { %>
-                        <div class="attention-empty">✅ No cows due for calving</div>
+                        <div class="attention-empty">No cows due for calving</div>
                     <% } %>
                 </div>
             </div>
@@ -486,7 +484,7 @@
             <!-- Calves Ready for Graduation -->
             <div class="attention-card">
                 <div class="attention-header">
-                    <h3>🎓 Ready for Graduation</h3>
+                    <h3>🎓 Ready for graduation</h3>
                     <span class="attention-count <%= needsAttention.counts.graduation === 0 ? 'ok' : '' %>">
                         <%= needsAttention.counts.graduation %>
                     </span>
@@ -496,39 +494,39 @@
                         <% needsAttention.calvesReadyForGraduation.forEach(function(calf, idx) { %>
                         <div class="attention-item">
                             <div class="attention-item-info" style="flex: 1;">
-                                <div class="attention-item-icon calf">🐮</div>
+                                <div class="attention-item-icon calf"></div>
                                 <div style="flex: 1;">
                                     <div class="attention-item-name">
                                         <%= calf.calfName || 'Unnamed' %>
-                                        <span style="font-size: 0.8rem; font-weight: normal; color: <%= calf.gender === 'female' ? '#ec4899' : '#3b82f6' %>; margin-left: 6px;"><%= calf.gender === 'female' ? '♀ Female' : '♂ Male' %></span>
+                                        <span style="font-size: 0.8rem; font-weight: normal; color: <%= calf.gender === 'female' ? '#ec4899' : '#3b82f6' %>; margin-left: 6px;"><%= calf.gender === 'female' ? 'Female' : 'Male' %></span>
                                     </div>
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
-                                            <span>🏷️ <strong>Breed:</strong> <%= calf.calfBreed || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= fmtDay(calf.birthDate) %></span>
-                                            <span>⏱️ <strong>Age:</strong> <%= calf.ageInMonths %> months (<%= Math.floor((new Date() - new Date(calf.birthDate)) / (1000*60*60*24)) %> days)</span>
-                                            <span>💚 <strong>Status:</strong> <%= calf.status || 'alive' %></span>
+                                            <span><strong>Breed:</strong> <%= calf.calfBreed || 'N/A' %></span>
+                                            <span><strong>DOB:</strong> <%= fmtDay(calf.birthDate) %></span>
+                                            <span><strong>Age:</strong> <%= calf.ageInMonths %> months (<%= Math.floor((new Date() - new Date(calf.birthDate)) / (1000*60*60*24)) %> days)</span>
+                                            <span><strong>Status:</strong> <%= calf.status || 'alive' %></span>
                                         </div>
                                     </div>
                                     <div class="attention-item-parents" style="font-size: 0.7rem; color: #9ca3af; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border-radius: 6px;">
                                         <strong>Parents:</strong>
-                                        <span style="margin-left: 8px;">🐄 Dam: <%= calf.motherCowName || calf.motherCowNumber || 'Unknown' %><% if (calf.motherCowBreed) { %> (<%= calf.motherCowBreed %>)<% } %></span>
-                                        <span style="margin-left: 12px;">🐂 Sire: <%= calf.sireBullName || calf.sireBullNumber || 'Unknown' %><% if (calf.sireBullBreed) { %> (<%= calf.sireBullBreed %>)<% } %></span>
+                                        <span style="margin-left: 8px;">Dam: <%= calf.motherCowName || calf.motherCowNumber || 'Unknown' %><% if (calf.motherCowBreed) { %> (<%= calf.motherCowBreed %>)<% } %></span>
+                                        <span style="margin-left: 12px;">Sire: <%= calf.sireBullName || calf.sireBullNumber || 'Unknown' %><% if (calf.sireBullBreed) { %> (<%= calf.sireBullBreed %>)<% } %></span>
                                     </div>
                                     <% if (calf.notes) { %>
                                     <details class="attention-notes" style="margin-top: 6px;">
-                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">📝 Notes (click to expand)</summary>
+                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">Notes</summary>
                                         <div style="font-size: 0.75rem; color: #374151; margin-top: 4px; padding: 8px; background: #fffbeb; border-radius: 6px; border-left: 3px solid #f59e0b;"><%= calf.notes %></div>
                                     </details>
                                     <% } %>
-                                    <div class="attention-item-reason" style="color: #16a34a; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: #dcfce7; border-radius: 4px; display: inline-block;">🎓 Ready to become <%= calf.gender === 'female' ? '🐄 Cow' : '🐂 Bull' %></div>
+                                    <div class="attention-item-reason" style="color: #16a34a; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: #dcfce7; border-radius: 4px; display: inline-block;">Ready to become <%= calf.gender === 'female' ? 'Cow' : 'Bull' %></div>
                                 </div>
                             </div>
                             <a href="/profile/calf/<%= calf._id %>" class="attention-item-link">View</a>
                         </div>
                         <% }); %>
                     <% } else { %>
-                        <div class="attention-empty">✅ No calves ready for graduation</div>
+                        <div class="attention-empty">No calves ready for graduation</div>
                     <% } %>
                 </div>
             </div>
@@ -536,7 +534,7 @@
             <!-- Calves Ready for Weaning -->
             <div class="attention-card">
                 <div class="attention-header">
-                    <h3>🥛 Ready for Weaning</h3>
+                    <h3>🍼 Ready for weaning</h3>
                     <span class="attention-count <%= needsAttention.counts.weaning === 0 ? 'ok' : '' %>">
                         <%= needsAttention.counts.weaning %>
                     </span>
@@ -546,39 +544,39 @@
                         <% needsAttention.calvesReadyForWeaning.forEach(function(calf, idx) { %>
                         <div class="attention-item">
                             <div class="attention-item-info" style="flex: 1;">
-                                <div class="attention-item-icon calf">🐮</div>
+                                <div class="attention-item-icon calf"></div>
                                 <div style="flex: 1;">
                                     <div class="attention-item-name">
                                         <%= calf.calfName || 'Unnamed' %>
-                                        <span style="font-size: 0.8rem; font-weight: normal; color: <%= calf.gender === 'female' ? '#ec4899' : '#3b82f6' %>; margin-left: 6px;"><%= calf.gender === 'female' ? '♀ Female' : '♂ Male' %></span>
+                                        <span style="font-size: 0.8rem; font-weight: normal; color: <%= calf.gender === 'female' ? '#ec4899' : '#3b82f6' %>; margin-left: 6px;"><%= calf.gender === 'female' ? 'Female' : 'Male' %></span>
                                     </div>
                                     <div class="attention-item-details" style="font-size: 0.75rem; color: #6c757d; margin-top: 6px;">
                                         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px;">
-                                            <span>🏷️ <strong>Breed:</strong> <%= calf.calfBreed || 'N/A' %></span>
-                                            <span>📅 <strong>DOB:</strong> <%= fmtDay(calf.birthDate) %></span>
-                                            <span>⏱️ <strong>Age:</strong> <%= calf.ageInDays %> days (<%= Math.floor(calf.ageInDays / 30) %> months)</span>
-                                            <span>💚 <strong>Status:</strong> <%= calf.status || 'alive' %></span>
+                                            <span><strong>Breed:</strong> <%= calf.calfBreed || 'N/A' %></span>
+                                            <span><strong>DOB:</strong> <%= fmtDay(calf.birthDate) %></span>
+                                            <span><strong>Age:</strong> <%= calf.ageInDays %> days (<%= Math.floor(calf.ageInDays / 30) %> months)</span>
+                                            <span><strong>Status:</strong> <%= calf.status || 'alive' %></span>
                                         </div>
                                     </div>
                                     <div class="attention-item-parents" style="font-size: 0.7rem; color: #9ca3af; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border-radius: 6px;">
                                         <strong>Parents:</strong>
-                                        <span style="margin-left: 8px;">🐄 Dam: <%= calf.motherCowName || calf.motherCowNumber || 'Unknown' %><% if (calf.motherCowBreed) { %> (<%= calf.motherCowBreed %>)<% } %></span>
-                                        <span style="margin-left: 12px;">🐂 Sire: <%= calf.sireBullName || calf.sireBullNumber || 'Unknown' %><% if (calf.sireBullBreed) { %> (<%= calf.sireBullBreed %>)<% } %></span>
+                                        <span style="margin-left: 8px;">Dam: <%= calf.motherCowName || calf.motherCowNumber || 'Unknown' %><% if (calf.motherCowBreed) { %> (<%= calf.motherCowBreed %>)<% } %></span>
+                                        <span style="margin-left: 12px;">Sire: <%= calf.sireBullName || calf.sireBullNumber || 'Unknown' %><% if (calf.sireBullBreed) { %> (<%= calf.sireBullBreed %>)<% } %></span>
                                     </div>
                                     <% if (calf.notes) { %>
                                     <details class="attention-notes" style="margin-top: 6px;">
-                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">📝 Notes (click to expand)</summary>
+                                        <summary style="font-size: 0.7rem; color: #6c757d; cursor: pointer; user-select: none;">Notes</summary>
                                         <div style="font-size: 0.75rem; color: #374151; margin-top: 4px; padding: 8px; background: #fffbeb; border-radius: 6px; border-left: 3px solid #f59e0b;"><%= calf.notes %></div>
                                     </details>
                                     <% } %>
-                                    <div class="attention-item-reason" style="color: #d97706; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: #fef3c7; border-radius: 4px; display: inline-block;">🥛 Ready for weaning</div>
+                                    <div class="attention-item-reason" style="color: #d97706; font-weight: 600; margin-top: 8px; padding: 4px 8px; background: #fef3c7; border-radius: 4px; display: inline-block;">Ready for weaning</div>
                                 </div>
                             </div>
                             <a href="/profile/calf/<%= calf._id %>" class="attention-item-link">View</a>
                         </div>
                         <% }); %>
                     <% } else { %>
-                        <div class="attention-empty">✅ No calves ready for weaning</div>
+                        <div class="attention-empty">No calves ready for weaning</div>
                     <% } %>
                 </div>
             </div>

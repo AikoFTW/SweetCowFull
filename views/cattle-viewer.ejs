@@ -21,13 +21,14 @@
 
 
         <main class="content">
-                <h1>Cattle Viewer</h1>
-                <a href="/cattle-management" style="padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 8px; display:inline-block;">Back to Cattle Management</a>
-
+                <div class="page-head">
+                    <h1>Cattle Viewer</h1>
+                    <a href="/cattle-management" class="btn muted">Back to Cattle Management</a>
+                </div>
                 <section style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
-                    <button class="btn btn-cows" style="padding:6px 10px;background:#198754;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('cows-grid')">Cows</button>
-                    <button class="btn btn-bulls" style="padding:6px 10px;background:#6f42c1;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('bulls-heading')">Bulls</button>
-                    <button class="btn btn-calves" style="padding:6px 10px;background:#ff9800;color:#fff;border:none;border-radius:6px;cursor:pointer;" onclick="scrollToSection('calves-grid')">Calves</button>
+                    <button class="btn muted" onclick="scrollToSection('cows-grid')">Cows</button>
+                    <button class="btn muted" onclick="scrollToSection('bulls-heading')">Bulls</button>
+                    <button class="btn muted" onclick="scrollToSection('calves-grid')">Calves</button>
                 </section>
                 <div class="viewer-tools">
                     <label for="viewerSort">Sort by</label>
@@ -66,7 +67,7 @@
                                                 </div>
                                 <div class="info">
                                     <div class="name"><%= cow.cowName || 'Unnamed Cow' %></div>
-                                    <div class="meta">#<%= cow.cowNumber || 'N/A' %> • <%= cow.race || 'Breed N/A' %></div>
+                                    <div class="meta"><% if (cow.cowNumber) { %><span class="ear-tag"><%= cow.cowNumber %></span> <% } %><%= cow.race || 'No breed' %></div>
                                     <% if (cow.dob) { %><div class="sub">DOB: <%= fmtDay(cow.dob) %></div><% } %>
                                     <%- alertIcons(cow) %>
                                 </div>
@@ -99,7 +100,7 @@
                                                 </div>
                                 <div class="info">
                                     <div class="name"><%= bull.bullName || 'Unnamed Bull' %></div>
-                                    <div class="meta">#<%= bull.bullNumber || 'N/A' %> • <%= bull.race || 'Breed N/A' %></div>
+                                    <div class="meta"><% if (bull.bullNumber) { %><span class="ear-tag"><%= bull.bullNumber %></span> <% } %><%= bull.race || 'No breed' %></div>
                                     <% if (bull.dob) { %><div class="sub">DOB: <%= fmtDay(bull.dob) %></div><% } %>
                                 </div>
                                 <div class="actions" style="display:none;"></div>
@@ -125,7 +126,7 @@
                                             </div>
                                 <div class="info">
                                     <div class="name"><%= bull.bullName || 'Unnamed Bull' %></div>
-                                    <div class="meta">#<%= bull.bullNumber || 'N/A' %> • <%= bull.race || 'Breed N/A' %></div>
+                                    <div class="meta"><% if (bull.bullNumber) { %><span class="ear-tag"><%= bull.bullNumber %></span> <% } %><%= bull.race || 'No breed' %></div>
                                 </div>
                                 <div class="actions" style="display:none;"></div>
                             </div>
@@ -152,7 +153,7 @@
                                                 </div>
                                 <div class="info">
                                     <div class="name"><%= calf.calfName || 'Unnamed Calf' %></div>
-                                    <div class="meta"><%= calf.calfBreed || 'Breed N/A' %> • <%= (calf.gender || '—').toUpperCase() %></div>
+                                    <div class="meta"><%= calf.calfBreed || 'No breed' %><% if (calf.gender) { %>, <%= calf.gender %><% } %></div>
                                     <% if (calf.birthDate) { %><div class="sub">DOB: <%= fmtDay(calf.birthDate) %></div><% } %>
                                     <%- alertIcons(calf) %>
                                 </div>
@@ -203,7 +204,7 @@
                 <h2>Cow Log</h2>
                 <div id="cow-log-body"></div>
                 <div style="margin-top:10px; display:flex; justify-content:flex-end; gap:8px;">
-                    <button class="add-button" style="background:#6c757d;" onclick="closeCowLog()">Close</button>
+                    <button class="add-button quiet" onclick="closeCowLog()">Close</button>
                 </div>
             </div>
         </div>
@@ -300,7 +301,7 @@
                                 m = document.createElement('div');
                                 m.id = 'profile-modal';
                                 m.className = 'modal';
-                                m.innerHTML = `<div class="modal-content" style="max-width:520px;">\n <span class="close" onclick="closeProfileModal()">&times;</span>\n <div class="profile-body"></div>\n <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">\n   <button class="add-button" style="background:#0d6efd;" onclick="gotoRegistry()">Go to Registry</button>\n   <button class="add-button" style="background:#6c757d;" onclick="closeProfileModal()">Close</button>\n </div>\n</div>`;
+                                m.innerHTML = `<div class="modal-content" style="max-width:520px;">\n <span class="close" onclick="closeProfileModal()">&times;</span>\n <div class="profile-body"></div>\n <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">\n   <button class="add-button quiet" onclick="gotoRegistry()">Go to Registry</button>\n   <button class="add-button quiet" onclick="closeProfileModal()">Close</button>\n </div>\n</div>`;
                                 document.body.appendChild(m);
                             }
                             return m;
